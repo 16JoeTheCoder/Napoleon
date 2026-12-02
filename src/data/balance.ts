@@ -23,11 +23,20 @@ export interface BalanceConfig {
     hp: number;
     mouseSens: number;
     baseFovDeg: number;
+    eyeHeightM: number;
+    mountedEyeHeightM: number;
+    vaultTimeSec: number;
+    hitmarkWhiteMs: number;
+    hitmarkKillMs: number;
+    thudMs: number;
+    thudFromHz: number;
+    thudToHz: number;
   };
   weapons: {
     musketSpreadHipDeg: number;
     musketSpreadIronDeg: number;
     musketSpreadSyncDeg: number;
+    musketSpreadGallopAddDeg: number;
     musketDamageTorso: number;
     musketDamageHead: number;
     musketDamageLimb: number;
@@ -36,8 +45,12 @@ export interface BalanceConfig {
     musketMinDamage: number;
     musketMuzzleMps: number;
     musketCartridges: number;
+    musketFireLockSec: number;
     pistolCartridges: number;
+    pistolFireLockSec: number;
     pistolReloadSec: number;
+    pistolStageSec: [number, number];
+    pistolMuzzleMps: number;
     pistolDamageTorso: number;
     pistolDamageHead: number;
     pistolSpreadHipDeg: number;
@@ -47,6 +60,8 @@ export interface BalanceConfig {
     cannonSplashM: number;
     cannonCoreM: number;
     cannonTelegraphSec: number;
+    cannonFlightSec: number;
+    cannonKnockbackMps: number;
     cannonCoreDamage: number;
     cannonSplashMinDamage: number;
     cannonSplashMaxDamage: number;
@@ -67,8 +82,8 @@ export interface BalanceConfig {
     sweetSpotLo: number;
     sweetSpotHi: number;
     speedMult: number;
-    volleySyncSpeedMult: number;
-    waveringPenalty: number;
+    volleySyncTimeMult: number;
+    waveringTimeMult: number;
     floorSec: number;
   };
   melee: {
@@ -93,6 +108,7 @@ export interface BalanceConfig {
     mountedHitStopMs: number;
     gallopMaxMult: number;
     gallopRefMps: number;
+    unhorseSpeedMps: number;
     microSimRangeM: number;
   };
   horses: {
@@ -146,7 +162,7 @@ export interface BalanceConfig {
   smoke: { decayRate: number; losBlockDensity: number; density: number };
   audio: { maxWorldVoices: number; cannonDuckPct: number; masterVolume: number };
   fog: { nearM: number; farM: number; governorLowFps: number; governorHighFps: number; lerpSec: number };
-  camera: { traumaDecay: number; maxShakeM: number; maxShakeDeg: number; musketTrauma: number; parryTrauma: number };
+  camera: { traumaDecay: number; maxShakeM: number; maxShakeDeg: number; musketTrauma: number; parryTrauma: number; cannonTraumaMax: number; cannonTraumaRefM: number };
   input: { extendedWatch: boolean };
 }
 
@@ -164,11 +180,20 @@ export const DEFAULT_BALANCE: BalanceConfig = {
     hp: 100,
     mouseSens: 1.0,
     baseFovDeg: 75,
+    eyeHeightM: 1.62,
+    mountedEyeHeightM: 2.35,
+    vaultTimeSec: 0.32,
+    hitmarkWhiteMs: 110,
+    hitmarkKillMs: 160,
+    thudMs: 28,
+    thudFromHz: 420,
+    thudToHz: 110,
   },
   weapons: {
     musketSpreadHipDeg: 3.8,
     musketSpreadIronDeg: 1.1,
     musketSpreadSyncDeg: 0.7,
+    musketSpreadGallopAddDeg: 1.6,
     musketDamageTorso: 110,
     musketDamageHead: 200,
     musketDamageLimb: 65,
@@ -177,8 +202,12 @@ export const DEFAULT_BALANCE: BalanceConfig = {
     musketMinDamage: 55,
     musketMuzzleMps: 320,
     musketCartridges: 24,
+    musketFireLockSec: 0.45,
     pistolCartridges: 12,
+    pistolFireLockSec: 0.3,
     pistolReloadSec: 2.6,
+    pistolStageSec: [1.5, 1.1],
+    pistolMuzzleMps: 250,
     pistolDamageTorso: 95,
     pistolDamageHead: 160,
     pistolSpreadHipDeg: 2.4,
@@ -188,6 +217,8 @@ export const DEFAULT_BALANCE: BalanceConfig = {
     cannonSplashM: 9.0,
     cannonCoreM: 3.5,
     cannonTelegraphSec: 1.2,
+    cannonFlightSec: 2.2,
+    cannonKnockbackMps: 4.5,
     cannonCoreDamage: 220,
     cannonSplashMinDamage: 45,
     cannonSplashMaxDamage: 100,
@@ -208,8 +239,8 @@ export const DEFAULT_BALANCE: BalanceConfig = {
     sweetSpotLo: 0.55,
     sweetSpotHi: 0.75,
     speedMult: 1.0,
-    volleySyncSpeedMult: 1.15,
-    waveringPenalty: 1.25,
+    volleySyncTimeMult: 0.85,
+    waveringTimeMult: 1.25,
     floorSec: 2.4,
   },
   melee: {
@@ -234,6 +265,7 @@ export const DEFAULT_BALANCE: BalanceConfig = {
     mountedHitStopMs: 40,
     gallopMaxMult: 1.85,
     gallopRefMps: 11.5,
+    unhorseSpeedMps: 7,
     microSimRangeM: 8,
   },
   horses: {
@@ -287,7 +319,7 @@ export const DEFAULT_BALANCE: BalanceConfig = {
   smoke: { decayRate: 0.35, losBlockDensity: 0.7, density: 1.0 },
   audio: { maxWorldVoices: 12, cannonDuckPct: 40, masterVolume: 0.8 },
   fog: { nearM: 40, farM: 420, governorLowFps: 48, governorHighFps: 57, lerpSec: 3 },
-  camera: { traumaDecay: 2.2, maxShakeM: 0.28, maxShakeDeg: 2.4, musketTrauma: 0.22, parryTrauma: 0.35 },
+  camera: { traumaDecay: 2.2, maxShakeM: 0.28, maxShakeDeg: 2.4, musketTrauma: 0.22, parryTrauma: 0.35, cannonTraumaMax: 0.95, cannonTraumaRefM: 42 },
   input: { extendedWatch: false },
 };
 

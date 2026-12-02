@@ -47,6 +47,21 @@ export class WorldSoA {
   sRoutT = new Float32Array(SOLDIER_SLOTS);
   sSpawnGrace = new Float32Array(SOLDIER_SLOTS);
 
+  // ---- Slice 2 combat state
+  sWeapon = new Uint8Array(SOLDIER_SLOTS); // WEAPON.*
+  sChambered = new Uint8Array(SOLDIER_SLOTS); // 1 = round in the barrel
+  sReserve = new Uint8Array(SOLDIER_SLOTS); // cartridges left (player + scavengers)
+  sFireCd = new Float32Array(SOLDIER_SLOTS); // seconds until the weapon can fire again
+  sMeleePhase = new Uint8Array(SOLDIER_SLOTS); // MELEE_PHASE.*
+  sMeleeKind = new Uint8Array(SOLDIER_SLOTS); // MELEE_KIND.*
+  sMeleeT = new Float32Array(SOLDIER_SLOTS); // seconds inside the current melee phase
+  sMeleeHit = new Uint8Array(SOLDIER_SLOTS); // this swing already connected
+  sParry = new Float32Array(SOLDIER_SLOTS); // Snap-Parry window seconds remaining
+  sParryBuf = new Float32Array(SOLDIER_SLOTS); // 60ms pre-input buffer seconds remaining
+  sOrder = new Uint8Array(SOLDIER_SLOTS); // ORDER.* brigade order
+  sEagle = new Uint8Array(SOLDIER_SLOTS); // 1 = carries the regimental eagle (Fallen Eagle aura)
+  sAggro = new Float32Array(SOLDIER_SLOTS); // eagle-aura targeting multiplier (render/AI read-only)
+
   // ---- horses (riderless render batch; mounted riders live in the soldier batch)
   hState = new Uint8Array(HORSE_SLOTS); // 0 empty, 1 alive, 2 dying, 3 down
   hPosX = new Float32Array(HORSE_SLOTS);
@@ -62,6 +77,10 @@ export class WorldSoA {
   hRider = new Int16Array(HORSE_SLOTS).fill(-1);
   hGait = new Uint8Array(HORSE_SLOTS);
   hBolt = new Uint8Array(HORSE_SLOTS); // riderless bolting
+  hBoltT = new Float32Array(HORSE_SLOTS); // seconds spent bolting (deceleration clock)
+  hMountT = new Float32Array(HORSE_SLOTS); // >0 mounting, <0 dismounting (seconds remaining, signed)
+  hTurn = new Float32Array(HORSE_SLOTS); // -1..1 steering input (AI + player)
+  hThrottle = new Float32Array(HORSE_SLOTS); // 0..1 gait request
 
   /** one past the highest slot ever allocated (render + sim loop bound). */
   sHigh = 0;
@@ -101,6 +120,19 @@ export class WorldSoA {
     this.sMarshal[i] = -1;
     this.sRoutT[i] = 0;
     this.sSpawnGrace[i] = 0;
+    this.sWeapon[i] = 1;
+    this.sChambered[i] = 1;
+    this.sReserve[i] = 24;
+    this.sFireCd[i] = 0;
+    this.sMeleePhase[i] = 0;
+    this.sMeleeKind[i] = 0;
+    this.sMeleeT[i] = 0;
+    this.sMeleeHit[i] = 0;
+    this.sParry[i] = 0;
+    this.sParryBuf[i] = 0;
+    this.sOrder[i] = 0;
+    this.sEagle[i] = 0;
+    this.sAggro[i] = 1;
   }
 
   freeSoldier(i: number): void {
@@ -122,7 +154,11 @@ export class WorldSoA {
         this.hSpeed[i] = 0;
         this.hGait[i] = 0;
         this.hBolt[i] = 0;
+        this.hBoltT[i] = 0;
         this.hVelX[i] = this.hVelZ[i] = 0;
+        this.hMountT[i] = 0;
+        this.hTurn[i] = 0;
+        this.hThrottle[i] = 0;
         if (i + 1 > this.hHigh) this.hHigh = i + 1;
         return i;
       }

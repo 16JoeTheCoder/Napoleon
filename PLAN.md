@@ -18,7 +18,7 @@ Execute strictly in order. Do not start Slice `N+1` until Slice `N`'s npm gate (
   - **Gate:** `npm run gate:s1` *(runs Blender `gen_assets.py`, `py -3 tools/gen_audio.py`, `py -3 tools/validate_assets.py`, `npm run build`)*
   - **Commit:** `feat(slice-1): bpy procedural assets exact bone binaries and 7-bone instancer`
 
-- [ ] **Slice 2 — Frontline FPS Core, `60Hz` Melee Micro-Sim, Kinematic Horse & `Esc` Pause**
+- [x] **Slice 2 — Frontline FPS Core, `60Hz` Melee Micro-Sim, Kinematic Horse & `Esc` Pause**
   - **Goal:** Iron sights + crisp hitmarkers (`110ms` white / `160ms` crimson kill + `28ms` un-ducked `420Hz->110Hz` thud, zero static crosshair), strict `InputContext` router (`MENU | TENT_DILEMMA | COMBAT | PAUSED`), infantry movement/stamina (`4.2/6.4 m/s`, `100` stamina, `1.1m` vault), 4-stage resumable reload (`POUR/RAM/PRIME/READY`, `24` musket / `12` pistol cartridges), Volley Sync (`0.30s`), Mud-Scavenging (`1` chambered round, `0` reserve), `60Hz` `<8m` melee micro-sim (`200ms` Snap-Parry + `60ms` pre-input buffer + entity-local `55ms` hit-stop), 4-gait kinematic horse (`180` HP, `2.5m` / `0.65s` mount, `+10 deg` gallop FOV tunnel + momentum sabre cleave + cavalry unhorse), Fallen Eagle aura, `32x32` shared wind/smoke grid, `1.2s` artillery whistle telegraph, and `Esc` Pause & Settings Modal (`PauseModal.ts`).
   - **Files:** `src/sim/types.ts`, `src/sim/worldSoA.ts`, `src/sim/ballistics.ts`, `src/sim/horseFSM.ts`, `src/sim/smokeGrid.ts`, `src/render/playerViewmodel.ts`, `src/ui/PauseModal.ts`, `tests/combat.test.ts`
   - **Gate:** `npm run gate:s2` *(runs `npx vitest run`, `npm run build`)*

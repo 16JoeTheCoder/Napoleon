@@ -100,3 +100,54 @@ export const ANIM = {
 export const HORSE_ANIM = { IDLE: 0, TROT: 1, GALLOP: 2, FALL: 3 } as const;
 
 export const FACTION = { FRENCH: 0, ENEMY: 1 } as const;
+
+/* ------------------------------------------------------------------ *
+ * Slice 2 — combat enums
+ * ------------------------------------------------------------------ */
+
+/** Equip slots, addressed by the canonical `1 / 2 / 3` keys. */
+export const SLOT = { FIREARM: 0, MELEE: 1, SPECIAL: 2 } as const;
+export type SlotId = (typeof SLOT)[keyof typeof SLOT];
+
+/** Officer pistol is a FIREARM-slot alternate; SABRE covers bayonet-on-musket too. */
+export const WEAPON = { NONE: 0, MUSKET: 1, PISTOL: 2, SABRE: 3, SPECIAL: 4 } as const;
+export type WeaponId = (typeof WEAPON)[keyof typeof WEAPON];
+
+export const SPECIAL = { WHISTLE: 0, SPYGLASS: 1, BATON: 2 } as const;
+export type SpecialId = (typeof SPECIAL)[keyof typeof SPECIAL];
+
+/** Musket 4-stage resumable reload. Index == number of completed stages. */
+export const RELOAD_STAGE = { POUR: 0, RAM: 1, PRIME: 2, READY: 3, DONE: 4 } as const;
+export const RELOAD_STAGE_NAMES = ["POUR", "RAM", "PRIME", "READY"] as const;
+export type ReloadStageName = (typeof RELOAD_STAGE_NAMES)[number];
+
+export const MELEE_PHASE = { IDLE: 0, WINDUP: 1, ACTIVE: 2, RECOVERY: 3 } as const;
+export const MELEE_KIND = { BAYONET: 0, SABRE: 1 } as const;
+export type MeleeKind = (typeof MELEE_KIND)[keyof typeof MELEE_KIND];
+
+/** 4 kinematic horse gaits; index matches `BALANCE.horses.gaitSpeeds`. */
+export const GAIT = { IDLE: 0, TROT: 1, CANTER: 2, GALLOP: 3 } as const;
+export type GaitId = (typeof GAIT)[keyof typeof GAIT];
+
+export type MountState = "ON_FOOT" | "MOUNTING" | "MOUNTED" | "DISMOUNTING" | "THROWN";
+
+export type MoraleState = "STEADY" | "WAVERING" | "ROUTING";
+
+export const ORDER = { ADVANCE: 0, HOLD: 1, CHARGE: 2 } as const;
+export type OrderId = (typeof ORDER)[keyof typeof ORDER];
+
+/** Contextual 1-time micro-whispers (persisted in `seenHints[]`). */
+export const HINT = { WIPE: 0, DRUM: 1, TAKE: 2, MAP: 3, ORDERS: 4 } as const;
+export const HINT_COUNT = 5;
+
+export const HITMARK = { WHITE: 0, KILL: 1 } as const;
+
+/** Hit zones returned by the hitscan / volley-cone solvers. */
+export const ZONE = { NONE: 0, LIMB: 1, TORSO: 2, HEAD: 3 } as const;
+export type ZoneId = (typeof ZONE)[keyof typeof ZONE];
+
+/** Low-poly soldier capsule used by every ballistic solver (metres, feet at `sPosY`). */
+export const BODY_RADIUS = 0.34;
+export const BODY_HEIGHT = 1.75;
+export const HEAD_MIN_Y = 1.45;
+export const TORSO_MIN_Y = 0.85;

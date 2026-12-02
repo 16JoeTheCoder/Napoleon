@@ -1,0 +1,36 @@
+{
+  "name": "napoleon-fps",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Polyfield-style low-poly first-person Napoleonic battlefield FPS (Three.js + Vanilla TS + Vite, WebGL2)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173",
+    "test": "vitest run",
+    "assets": "node tools/run_gate.mjs assets",
+    "gate:s0": "node tools/run_gate.mjs s0",
+    "gate:s1": "node tools/run_gate.mjs s1",
+    "gate:s2": "node tools/run_gate.mjs s2",
+    "gate:s3": "node tools/run_gate.mjs s3",
+    "gate:s4": "node tools/run_gate.mjs s4",
+    "gate:s5": "node tools/run_gate.mjs s5",
+    "gate:s6": "node tools/run_gate.mjs s6",
+    "gate:s7": "node tools/run_gate.mjs s7"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

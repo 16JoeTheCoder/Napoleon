@@ -1,0 +1,162 @@
+/* Shared parchment / iron-ink stylesheet. Loaded once from src/main.ts. */
+:root {
+  --ink: #1d130b;
+  --ink-soft: #3a2a1a;
+  --parchment: #e7d6ae;
+  --parchment-dark: #c9b27a;
+  --parchment-edge: #8a6d3b;
+  --crimson: #8d1c1c;
+  --crimson-bright: #c7282a;
+  --brass: #c9a23a;
+  --brass-dark: #7d6120;
+  --shadow: rgba(0, 0, 0, 0.55);
+  --font-display: "Palatino Linotype", "Book Antiqua", Palatino, "Times New Roman", serif;
+  --font-body: Georgia, "Times New Roman", serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0d0a07; color: var(--parchment); font-family: var(--font-body); user-select: none; -webkit-user-select: none; }
+#app { position: fixed; inset: 0; }
+#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; background: #16110c; }
+#splatter { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+#hud { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+#ui-root { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
+#ui-root > * { pointer-events: auto; }
+
+/* ---------- Parchment panels & buttons ---------- */
+.parchment {
+  background:
+    radial-gradient(ellipse at 20% 15%, rgba(255, 245, 210, 0.55), transparent 60%),
+    radial-gradient(ellipse at 85% 90%, rgba(120, 80, 30, 0.35), transparent 55%),
+    linear-gradient(180deg, var(--parchment), var(--parchment-dark));
+  color: var(--ink);
+  border: 3px solid var(--parchment-edge);
+  border-radius: 3px;
+  box-shadow: 0 10px 40px var(--shadow), inset 0 0 40px rgba(90, 55, 15, 0.35);
+  padding: 22px 28px;
+}
+.parchment h1, .parchment h2, .parchment h3 { font-family: var(--font-display); margin: 0 0 8px; letter-spacing: 0.06em; text-transform: uppercase; }
+.parchment h1 { font-size: 26px; }
+.parchment h2 { font-size: 20px; }
+.parchment p { margin: 6px 0; line-height: 1.4; }
+.parchment .rule { border: 0; border-top: 2px solid var(--parchment-edge); margin: 12px 0; opacity: 0.6; }
+.parchment small, .muted { opacity: 0.7; font-size: 12px; }
+
+.screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 5, 3, 0.72); }
+.screen.clear { background: rgba(8, 5, 3, 0.15); }
+.screen.hidden, .hidden { display: none !important; }
+
+.stamp-btn {
+  display: block; width: 100%; margin: 8px 0; padding: 12px 16px;
+  font-family: var(--font-display); font-size: 17px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--ink); background: rgba(255, 245, 210, 0.35);
+  border: 2px solid var(--ink-soft); border-radius: 2px; cursor: pointer; text-align: left;
+  transition: background 0.12s, transform 0.08s;
+}
+.stamp-btn:hover:not(:disabled) { background: rgba(255, 245, 210, 0.75); transform: translateX(3px); }
+.stamp-btn:disabled { opacity: 0.4; cursor: not-allowed; text-decoration: line-through; }
+.stamp-btn .sub { display: block; font-size: 12px; letter-spacing: 0.02em; text-transform: none; opacity: 0.7; font-family: var(--font-body); }
+.stamp-btn.danger { border-color: var(--crimson); color: var(--crimson); }
+
+.wax-btn {
+  display: inline-block; padding: 16px 30px; border: 0; border-radius: 50%/42%;
+  font-family: var(--font-display); font-size: 18px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: #f4dcc0; background: radial-gradient(circle at 35% 30%, #b32828, #6d1010 70%);
+  box-shadow: 0 6px 16px var(--shadow), inset 0 -4px 8px rgba(0,0,0,0.4), inset 0 3px 6px rgba(255,150,130,0.3);
+  cursor: pointer; transition: transform 0.1s, filter 0.2s;
+}
+.wax-btn:hover:not(:disabled) { transform: scale(1.04); }
+.wax-btn:disabled { filter: grayscale(0.85) brightness(0.65); cursor: wait; }
+
+.toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 8px 0; font-size: 15px; }
+.seg { display: inline-flex; border: 2px solid var(--ink-soft); border-radius: 2px; overflow: hidden; }
+.seg button { font-family: var(--font-display); font-size: 13px; letter-spacing: 0.06em; padding: 5px 12px; border: 0; background: transparent; color: var(--ink); cursor: pointer; text-transform: uppercase; }
+.seg button.on { background: var(--ink-soft); color: var(--parchment); }
+.parchment input[type="range"] { width: 170px; accent-color: var(--crimson); }
+.parchment select { font-family: var(--font-body); background: rgba(255,245,210,0.6); border: 2px solid var(--ink-soft); padding: 4px 6px; color: var(--ink); }
+
+/* ---------- Boot warning ---------- */
+#boot-warning .parchment { width: min(560px, 92vw); text-align: center; }
+#boot-warning h1 { font-size: 30px; color: var(--crimson); }
+#boot-warning .age { font-size: 54px; font-family: var(--font-display); color: var(--crimson); margin: 0; line-height: 1; }
+#boot-warning .status { font-size: 13px; margin: 10px 0 0; min-height: 18px; opacity: 0.8; }
+#boot-warning .bar { height: 6px; background: rgba(0,0,0,0.2); margin: 8px 0 14px; }
+#boot-warning .bar > i { display: block; height: 100%; width: 0%; background: var(--crimson); transition: width 0.2s; }
+
+/* ---------- Main menu ---------- */
+#main-menu { background: linear-gradient(90deg, rgba(8,5,3,0.88) 0%, rgba(8,5,3,0.55) 45%, rgba(8,5,3,0.1) 100%); justify-content: flex-start; padding-left: 6vw; }
+#main-menu .parchment { width: min(440px, 92vw); transform: rotate(-0.8deg); }
+#main-menu .title { font-family: var(--font-display); font-size: 40px; letter-spacing: 0.14em; text-transform: uppercase; margin: 0; color: var(--ink); }
+#main-menu .tag { font-style: italic; margin: 0 0 12px; opacity: 0.75; }
+
+/* ---------- Modals (pause / skirmish / dispatch / textbook) ---------- */
+.modal .parchment { width: min(640px, 94vw); max-height: 92vh; overflow: auto; }
+.keystrip { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 14px; font-size: 12px; margin: 6px 0 10px; }
+.keystrip kbd { font-family: var(--font-display); background: rgba(0,0,0,0.12); border: 1px solid var(--ink-soft); border-radius: 2px; padding: 0 5px; margin-right: 4px; }
+.row-btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.row-btns .stamp-btn { width: auto; flex: 1; text-align: center; }
+
+.dispatch table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.dispatch td, .dispatch th { text-align: left; padding: 3px 6px; border-bottom: 1px dotted var(--parchment-edge); }
+.dispatch .flag { color: var(--crimson); font-weight: bold; }
+.textbook canvas { width: 100%; height: auto; border: 2px solid var(--ink-soft); background: #efe2bd; }
+
+/* ---------- F9 Admin drawer ---------- */
+#admin-drawer { position: absolute; top: 0; right: 0; bottom: 0; width: 360px; background: rgba(22, 16, 10, 0.96); border-left: 3px solid var(--brass-dark); color: var(--parchment); overflow-y: auto; padding: 12px 14px; font-size: 13px; z-index: 40; }
+#admin-drawer h2 { font-family: var(--font-display); font-size: 16px; letter-spacing: 0.1em; color: var(--brass); margin: 0 0 8px; }
+#admin-drawer details { border-top: 1px solid var(--brass-dark); padding: 6px 0; }
+#admin-drawer summary { cursor: pointer; font-family: var(--font-display); letter-spacing: 0.06em; color: var(--brass); }
+#admin-drawer label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
+#admin-drawer input[type="range"] { width: 150px; accent-color: var(--brass); }
+#admin-drawer button { background: var(--brass-dark); color: #fff3d0; border: 1px solid var(--brass); padding: 5px 9px; margin: 3px 3px 3px 0; cursor: pointer; font-family: var(--font-display); font-size: 12px; }
+#admin-drawer button:hover { background: var(--brass); color: var(--ink); }
+
+/* ---------- Pocket watch / tent dilemma ---------- */
+#pocket-watch { position: absolute; left: 0; right: 0; bottom: 4vh; display: flex; flex-direction: column; align-items: center; gap: 12px; pointer-events: none; }
+#pocket-watch .bark { max-width: min(760px, 92vw); font-size: 19px; text-align: center; padding: 10px 20px; background: rgba(231, 214, 174, 0.92); color: var(--ink); border: 2px solid var(--parchment-edge); box-shadow: 0 6px 20px var(--shadow); }
+#pocket-watch .bark b { font-family: var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; display: block; font-size: 13px; color: var(--crimson); }
+#pocket-watch .watch { width: 112px; height: 112px; border-radius: 50%; position: relative; background: radial-gradient(circle at 35% 30%, #f3e6c4, #c9b27a 75%); border: 6px solid var(--brass); box-shadow: 0 6px 18px var(--shadow), inset 0 0 14px rgba(0,0,0,0.4); }
+#pocket-watch .watch .hand { position: absolute; left: 50%; bottom: 50%; width: 3px; height: 42px; background: var(--ink); transform-origin: bottom center; transform: translateX(-50%) rotate(0deg); }
+#pocket-watch .watch .secs { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-size: 34px; color: var(--crimson); padding-top: 52px; }
+#pocket-watch .slips { display: flex; gap: 14px; pointer-events: auto; }
+#pocket-watch .slip { width: min(250px, 28vw); padding: 10px 12px; background: var(--parchment); color: var(--ink); border: 2px solid var(--parchment-edge); box-shadow: 0 4px 14px var(--shadow); cursor: pointer; transform: rotate(-1deg); font-size: 14px; }
+#pocket-watch .slip:nth-child(2) { transform: rotate(0.8deg); }
+#pocket-watch .slip:nth-child(3) { transform: rotate(-0.4deg); }
+#pocket-watch .slip:hover { background: #f4e5bd; }
+#pocket-watch .slip.picked { outline: 3px solid var(--crimson); }
+#pocket-watch .slip kbd { font-family: var(--font-display); color: var(--crimson); margin-right: 6px; font-size: 18px; }
+#pocket-watch .slip .eff { display: block; opacity: 0.7; font-size: 12px; margin-top: 4px; }
+
+/* ---------- In-world HUD ---------- */
+.whisper { position: absolute; left: 50%; bottom: 17vh; transform: translateX(-50%); padding: 7px 16px; background: rgba(231, 214, 174, 0.9); color: var(--ink); font-style: italic; border: 1px solid var(--parchment-edge); opacity: 0; transition: opacity 0.35s; }
+.whisper.show { opacity: 1; }
+.subtitle { position: absolute; left: 50%; bottom: 9vh; transform: translateX(-50%); max-width: min(720px, 90vw); text-align: center; padding: 6px 16px; color: var(--ink); background: rgba(231, 214, 174, 0.9); font-family: var(--font-display); letter-spacing: 0.03em; opacity: 0; transition: opacity 0.3s; }
+.subtitle.show { opacity: 1; }
+.hitmarker { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; opacity: 0; pointer-events: none; }
+.hitmarker::before, .hitmarker::after { content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 14px; background: #fff; transform-origin: center; }
+.hitmarker::before { transform: translate(-50%, -50%) rotate(45deg); }
+.hitmarker::after { transform: translate(-50%, -50%) rotate(-45deg); }
+.hitmarker.white { opacity: 1; }
+.hitmarker.kill { opacity: 1; }
+.hitmarker.kill::before, .hitmarker.kill::after { background: var(--crimson-bright); height: 18px; box-shadow: 0 0 6px #000; }
+.hud-ammo { position: absolute; right: 24px; bottom: 20px; font-family: var(--font-display); font-size: 15px; color: var(--parchment); text-shadow: 0 1px 3px #000; text-align: right; letter-spacing: 0.06em; }
+.hud-ammo .stage { color: var(--brass); }
+.hud-vitals { position: absolute; left: 24px; bottom: 20px; width: 190px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; text-shadow: 0 1px 2px #000; }
+.hud-vitals .bar { height: 5px; background: rgba(0,0,0,0.5); margin: 3px 0 7px; }
+.hud-vitals .bar > i { display: block; height: 100%; }
+.hud-vitals .hp > i { background: var(--crimson-bright); }
+.hud-vitals .st > i { background: var(--brass); }
+.hud-rank { position: absolute; left: 24px; top: 18px; font-family: var(--font-display); font-size: 13px; letter-spacing: 0.1em; text-shadow: 0 1px 3px #000; }
+.hud-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: #000; }
+.epitaph { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); text-align: center; font-family: var(--font-display); font-size: 26px; letter-spacing: 0.1em; text-shadow: 0 2px 10px #000; opacity: 0; transition: opacity 0.4s; }
+.epitaph.show { opacity: 1; }
+.epitaph small { display: block; font-size: 14px; opacity: 0.75; margin-top: 8px; font-style: italic; letter-spacing: 0.04em; }
+.paper-map { position: absolute; right: 4vw; top: 10vh; width: min(340px, 40vw); transform: rotate(2deg); font-size: 13px; }
+.paper-map .tack { display: flex; justify-content: space-between; padding: 2px 0; border-bottom: 1px dotted var(--parchment-edge); }
+.paper-map .tack.mine { color: #1c4a1c; font-weight: bold; }
+.paper-map .tack.theirs { color: var(--crimson); }
+.battle-banner { position: absolute; left: 50%; top: 14vh; transform: translateX(-50%); text-align: center; font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.2em; text-shadow: 0 2px 10px #000; pointer-events: none; opacity: 0; transition: opacity 0.6s; }
+.battle-banner.show { opacity: 1; }
+.battle-banner h1 { margin: 0; font-size: 34px; }
+.battle-banner p { margin: 4px 0 0; font-size: 14px; opacity: 0.8; letter-spacing: 0.12em; }
+.loss-actions { display: flex; flex-direction: column; gap: 6px; }

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.log.tmp
+__pycache__/
+*.blend1
+.vite/
+tools/_work/

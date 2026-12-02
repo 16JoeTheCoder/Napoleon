@@ -1,0 +1,100 @@
+{
+ "width": 16,
+ "height": 128,
+ "bones": [
+  "Torso",
+  "Head",
+  "L_Arm",
+  "R_Arm",
+  "L_Leg",
+  "R_Leg",
+  "Weapon"
+ ],
+ "pivots": [
+  [
+   0.0,
+   0.95,
+   0.0
+  ],
+  [
+   0.0,
+   1.52,
+   0.0
+  ],
+  [
+   0.235,
+   1.43,
+   0.0
+  ],
+  [
+   -0.235,
+   1.43,
+   0.0
+  ],
+  [
+   0.1,
+   0.92,
+   0.0
+  ],
+  [
+   -0.1,
+   0.92,
+   0.0
+  ],
+  [
+   -0.26,
+   0.78,
+   0.1
+  ]
+ ],
+ "clips": {
+  "Idle": {
+   "startRow": 0,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  "March": {
+   "startRow": 16,
+   "frames": 16,
+   "fps": 14,
+   "loop": true
+  },
+  "Reload": {
+   "startRow": 32,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  "Bayonet": {
+   "startRow": 48,
+   "frames": 16,
+   "fps": 16,
+   "loop": false
+  },
+  "Fall": {
+   "startRow": 64,
+   "frames": 16,
+   "fps": 14,
+   "loop": false
+  },
+  "Wounded_Clutch": {
+   "startRow": 80,
+   "frames": 16,
+   "fps": 8,
+   "loop": true
+  },
+  "Mounted": {
+   "startRow": 96,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  "Command_Point": {
+   "startRow": 112,
+   "frames": 16,
+   "fps": 8,
+   "loop": true
+  }
+ }
+}

@@ -12,7 +12,7 @@ Execute strictly in order. Do not start Slice `N+1` until Slice `N`'s npm gate (
   - **Gate:** `npm run gate:s0` *(runs `npm run build`, `npx vitest run`, minimal `npx playwright test tests/webgl_smoke.spec.ts`)*
   - **Commit:** `chore(slice-0): scaffold vanilla vite ts three vitest playwright and gates`
 
-- [ ] **Slice 1 — Headless Blender `bpy` Pipeline & 7-Bone `RGBA32F` Instancer**
+- [x] **Slice 1 — Headless Blender `bpy` Pipeline & 7-Bone `RGBA32F` Instancer**
   - **Goal:** Generate welded `~800`-tri soldier (`<=650` verts, `det > 0`, split strictly along color/limb seams, `uv1.x = boneId + stumpId * 16.0`), riderless horse, 6 gib meshes (`Arm, Leg, Head, Shako, Musket, Splinter`), 7 modular props (`INTACT`/`RUINED` + 4-tri pyramid), `256x256` flat palette PNG (Python stdlib `zlib`/`struct`), exact `soldier_bones.bin` (`32,768` bytes) + `soldier_bones.json` (`16x128`, 8 clips x 16 frames), and exact `horse_bones.bin` (`16,384` bytes) + `horse_bones.json` (`16x64`, 4 clips x 16 frames). Render 550 instanced soldier slots + 40 horses with `dFdx/dFdy` flat normals and clip-space `limbMask` dismemberment.
   - **Files:** `tools/gen_assets.py`, `tools/gen_audio.py`, `tools/validate_assets.py`, `src/render/renderer.ts`, `src/render/soldierInstanced.ts`, `src/render/horseInstanced.ts`, `src/render/shaders/boneInstanced.glsl.ts`
   - **Gate:** `npm run gate:s1` *(runs Blender `gen_assets.py`, `py -3 tools/gen_audio.py`, `py -3 tools/validate_assets.py`, `npm run build`)*

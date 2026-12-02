@@ -1,0 +1,82 @@
+{
+ "width": 16,
+ "height": 64,
+ "bones": [
+  "Body",
+  "Neck",
+  "Tail",
+  "FL",
+  "FR",
+  "BL",
+  "BR",
+  "Saddle"
+ ],
+ "pivots": [
+  [
+   0.0,
+   1.1,
+   0.0
+  ],
+  [
+   0.0,
+   1.35,
+   0.75
+  ],
+  [
+   0.0,
+   1.35,
+   -1.1
+  ],
+  [
+   0.2,
+   1.0,
+   0.7
+  ],
+  [
+   -0.2,
+   1.0,
+   0.7
+  ],
+  [
+   0.2,
+   1.05,
+   -0.7
+  ],
+  [
+   -0.2,
+   1.05,
+   -0.7
+  ],
+  [
+   0.0,
+   1.45,
+   0.0
+  ]
+ ],
+ "clips": {
+  "Idle": {
+   "startRow": 0,
+   "frames": 16,
+   "fps": 8,
+   "loop": true
+  },
+  "Trot": {
+   "startRow": 16,
+   "frames": 16,
+   "fps": 14,
+   "loop": true
+  },
+  "Gallop": {
+   "startRow": 32,
+   "frames": 16,
+   "fps": 18,
+   "loop": true
+  },
+  "Fall": {
+   "startRow": 48,
+   "frames": 16,
+   "fps": 12,
+   "loop": false
+  }
+ }
+}

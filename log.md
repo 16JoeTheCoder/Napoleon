@@ -12,6 +12,14 @@
 - **Last Commit:** `none`
 - **EXACT NEXT STEP:** Read `PLAN.md` and `specs/01..06`, then execute **Slice 0 (Repo, Tooling, Styles & Playwright Scaffold)**.
 
+## [2026-12-02 13:10] Slice 00 — Claude Sonnet 5.5 (High)
+- **Status:** COMPLETE
+- **Completed:** Vite+TS+Three+Vitest+Playwright scaffold; balance singleton; pure key router + DOM InputRouter; parchment styles.css; gate runner (tools/run_gate.mjs).
+- **Checks:** build [PASS] | validate_assets [n/a] | webgl_smoke [PASS]
+- **Decisions / Blockers:** package.json type=module; TypeScript 7 + Vite 8 + Vitest 5; sim purity enforced by tests/boot.test.ts (no localStorage in sim - storage is injected).
+- **Last Commit:** `960362f` — `chore(slice-0): scaffold vanilla vite ts three vitest playwright and gates`
+- **EXACT NEXT STEP:** Slice 1: write tools/gen_assets.py (Blender bpy), gen_audio.py, validate_assets.py, then src/render/renderer.ts + instancers.
+
 <!-- ENTRY TEMPLATE (Copy for each slice):
 ## [YYYY-MM-DD HH:MM] Slice XX — <Model Name>
 - **Status:** COMPLETE | IN_PROGRESS | BLOCKED

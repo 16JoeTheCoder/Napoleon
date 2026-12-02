@@ -28,6 +28,14 @@
 - **Last Commit:** `5dd32d0` — `feat(slice-1): bpy procedural assets exact bone binaries and 7-bone instancer`
 - **EXACT NEXT STEP:** Slice 2: sim/ballistics.ts, horseFSM.ts, smokeGrid.ts, melee micro-sim, playerViewmodel.ts, PauseModal.ts, tests/combat.test.ts.
 
+## [2026-12-02 16:29] Slice 02 — Claude Sonnet 5.5 (High)
+- **Status:** COMPLETE
+- **Completed:** Iron sights + hitmarkers (110/160ms + 28ms 420->110Hz un-ducked thud), 4-stage resumable reload (RAM sweet spot 3.95s, Volley Sync 3.82s), 60Hz <8m melee micro-sim (200ms Snap-Parry + 60ms pre-input buffer + entity-local 55/40ms hit-stop), 4-gait kinematic horse + mount FSM + gallop FOV tunnel, 32x32 wind/smoke grid w/ LOS, 1.2s cannon whistle + core/splash, Fallen Eagle aura, Esc PauseModal, procedural FP viewmodel + terrain mesh + HUD + game.ts wiring.
+- **Checks:** build [PASS] | validate_assets [n/a] | webgl_smoke [PASS] | vitest 96 [PASS]
+- **Decisions / Blockers:** hitscan is a gravity march (320 m/s) so level fire lands torso, only aimed-up fire finds heads; viewmodel geometry is procedural in camera space (vm_* props had unstable axes across Blender->glTF); hit-stop stored negative on the substep it is dealt; reload multipliers are TIME multipliers (volleySync 0.85 -> 3.82s).
+- **Last Commit:** `8a10862` — `feat(slice-2): frontline fps weapons 60hz melee horse smoke grid and pause modal`
+- **EXACT NEXT STEP:** Slice 3: src/sim/spatialHash.ts + formationTree.ts + 4Hz/15Hz AI tiers in stepSim, render/gibPools.ts + decalTerrain.ts + screenSplatter.ts, audio/audioEngine.ts + voiceBank.ts, tests/sim.test.ts, expand webgl_smoke to the 550/40/150/50 stress frame.
+
 <!-- ENTRY TEMPLATE (Copy for each slice):
 ## [YYYY-MM-DD HH:MM] Slice XX — <Model Name>
 - **Status:** COMPLETE | IN_PROGRESS | BLOCKED

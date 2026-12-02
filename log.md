@@ -20,6 +20,14 @@
 - **Last Commit:** `960362f` — `chore(slice-0): scaffold vanilla vite ts three vitest playwright and gates`
 - **EXACT NEXT STEP:** Slice 1: write tools/gen_assets.py (Blender bpy), gen_audio.py, validate_assets.py, then src/render/renderer.ts + instancers.
 
+## [2026-12-02 13:24] Slice 01 — Claude Sonnet 5.5 (High)
+- **Status:** COMPLETE
+- **Completed:** Blender 5.3 bpy pipeline (rigdata.py + gen_assets.py): 760-tri/505-vert soldier, horse, 6 gibs, 26 props, palette.png, exact 32768/16384-byte bone bins; stdlib gen_audio (49 wavs) + validate_assets; WorldSoA; 550-slot bone-instanced soldier+corpse + 40 horse meshes (3 draw calls).
+- **Checks:** build [PASS] | validate_assets [PASS] | webgl_smoke [PASS] | vitest 20 [PASS]
+- **Decisions / Blockers:** Shako-pop uses uv1.x fraction .25 + limbMask bit 7 (decoded via floor(x+.5) so boneId/stumpId stay exact). Gate blender step finds Blender 5.3 automatically. TEXCOORD_1 survives export with export_normals=False.
+- **Last Commit:** `5dd32d0` — `feat(slice-1): bpy procedural assets exact bone binaries and 7-bone instancer`
+- **EXACT NEXT STEP:** Slice 2: sim/ballistics.ts, horseFSM.ts, smokeGrid.ts, melee micro-sim, playerViewmodel.ts, PauseModal.ts, tests/combat.test.ts.
+
 <!-- ENTRY TEMPLATE (Copy for each slice):
 ## [YYYY-MM-DD HH:MM] Slice XX — <Model Name>
 - **Status:** COMPLETE | IN_PROGRESS | BLOCKED

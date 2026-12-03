@@ -5,6 +5,18 @@ import { EV, type EventRing } from "../sim/events";
 import { HINT, WEAPON } from "../sim/types";
 import { stageName } from "../sim/weapons";
 import type { Sim } from "../sim/stepSim";
+import type { TacticalTack } from "../render/planningTable";
+import type { Rank } from "../sim/types";
+
+export interface HudMapStatus {
+  battleTitle: string;
+  rank: Rank;
+  elapsedSec: number;
+  limitSec: number;
+  tacks: readonly TacticalTack[];
+  continuousHoldSec: number;
+  marengoSubtitle?: string | null;
+}
 
 const HINT_TEXT: Record<number, string> = {
   [HINT.WIPE]: "[H] Wipe Face",
@@ -38,11 +50,16 @@ export class Hud {
   private whisperEl: HTMLDivElement;
   private subtitleEl: HTMLDivElement;
   private flash: HTMLDivElement;
+  private rankEl: HTMLDivElement;
+  private mapEl: HTMLDivElement;
+  private bannerEl: HTMLDivElement;
 
   private hitmarkT = 0;
   private whisperT = 0;
   private subtitleT = 0;
   private flashT = 0;
+  private bannerT = 0;
+  private shockwaveT = 0;
 
   constructor(parent: HTMLElement) {
     const root = document.createElement("div");
@@ -52,6 +69,9 @@ export class Hud {
       <div class="whisper"></div>
       <div class="subtitle"></div>
       <div class="hud-flash"></div>
+      <div class="hud-rank"></div>
+      <div class="battle-banner"><h1></h1><p></p></div>
+      <div class="parchment paper-map hidden"></div>
       <div class="hud-ammo"><span class="gun">MUSKET</span> <span class="count">24</span><span class="stage"></span></div>
       <div class="hud-vitals">
         <span class="lbl">Vitals <b class="hpv">100</b></span>
@@ -71,6 +91,25 @@ export class Hud {
     this.whisperEl = root.querySelector(".whisper") as HTMLDivElement;
     this.subtitleEl = root.querySelector(".subtitle") as HTMLDivElement;
     this.flash = root.querySelector(".hud-flash") as HTMLDivElement;
+    this.rankEl = root.querySelector(".hud-rank") as HTMLDivElement;
+    this.mapEl = root.querySelector(".paper-map") as HTMLDivElement;
+    this.bannerEl = root.querySelector(".battle-banner") as HTMLDivElement;
+  }
+
+  /** Show a brief mission arrival banner (e.g. "Bridge of Lodi · 1796"). */
+  showBanner(title: string, subtitle: string, seconds = 3.2): void {
+    (this.bannerEl.querySelector("h1") as HTMLElement).textContent = title;
+    (this.bannerEl.querySelector("p") as HTMLElement).textContent = subtitle;
+    this.bannerEl.classList.add("show");
+    this.bannerT = seconds;
+  }
+
+  /** Trigger the 60ms "History Breaks" shockwave flash at Leipzig Pivot. */
+  triggerHistoryBreaks(): void {
+    this.shockwaveT = 0.06;
+    this.flash.style.background = "#ffe9b8";
+    this.flash.style.opacity = "0.75";
+    this.showBanner("HISTORY BREAKS", "THE ELSTER BRIDGE HOLDS — MARCH ON DOVER", 4.0);
   }
 
   /** Drain this tick's events for the transient feedback layers. */
@@ -133,7 +172,7 @@ export class Hud {
     return seconds;
   }
 
-  update(dt: number, sim: Sim): void {
+  update(dt: number, sim: Sim, mapStatus?: HudMapStatus): void {
     const p = sim.player;
     const gun = sim.activeGun();
 
@@ -146,8 +185,15 @@ export class Hud {
       this.whisperT = Math.max(0, this.whisperT - dt);
       if (this.whisperT === 0) this.whisperEl.classList.remove("show");
     }
+    if (this.bannerT > 0) {
+      this.bannerT = Math.max(0, this.bannerT - dt);
+      if (this.bannerT === 0) this.bannerEl.classList.remove("show");
+    }
     if (sim.possessor.epitaphVisible) {
       this.subtitleEl.textContent = sim.possessor.epitaph;
+      this.subtitleEl.classList.add("show");
+    } else if (mapStatus?.marengoSubtitle) {
+      this.subtitleEl.textContent = mapStatus.marengoSubtitle;
       this.subtitleEl.classList.add("show");
     } else if (sim.lastRelicLineT > 0 && sim.lastRelicLine) {
       this.subtitleEl.textContent = sim.lastRelicLine;
@@ -162,11 +208,45 @@ export class Hud {
     } else {
       this.subtitleEl.classList.remove("show");
     }
-    if (this.flashT > 0) {
+
+    if (this.shockwaveT > 0) {
+      this.shockwaveT = Math.max(0, this.shockwaveT - dt);
+      this.flash.style.background = "#ffe9b8";
+      this.flash.style.opacity = String(Math.min(0.8, (this.shockwaveT / 0.06) * 0.8));
+    } else if (this.flashT > 0) {
       this.flashT = Math.max(0, this.flashT - dt);
+      this.flash.style.background = "#000";
       this.flash.style.opacity = String(Math.min(0.55, this.flashT * 3));
     } else {
       this.flash.style.opacity = "0";
+    }
+
+    // ---- rank & diegetic Paper Map (`Tab`)
+    if (mapStatus) {
+      this.rankEl.textContent = `${mapStatus.rank} · ${mapStatus.battleTitle}`;
+      if (sim.mapHeld) {
+        const rem = Math.max(0, mapStatus.limitSec - mapStatus.elapsedSec);
+        const mins = Math.floor(rem / 60);
+        const secs = Math.floor(rem % 60).toString().padStart(2, "0");
+        const held = mapStatus.tacks.filter((t) => t.owner === "FRENCH").length;
+        const rows = mapStatus.tacks
+          .map((t) => {
+            const cls = t.owner === "FRENCH" ? "mine" : t.owner === "ENEMY" ? "theirs" : "";
+            return `<div class="tack ${cls}"><span>${t.name}</span><span>${t.owner}</span></div>`;
+          })
+          .join("");
+        const holdNote = held >= 4 ? ` · Hold: ${Math.floor(mapStatus.continuousHoldSec)}/45s` : "";
+        this.mapEl.innerHTML = `
+          <h3 style="margin:0 0 6px;font-size:15px">${mapStatus.battleTitle}</h3>
+          <p style="margin:0 0 6px;font-size:12px">Watch: <b>${mins}:${secs}</b> · Tacks: <b>${held}/${mapStatus.tacks.length}</b>${holdNote}</p>
+          ${rows}
+        `;
+        this.mapEl.classList.remove("hidden");
+      } else {
+        this.mapEl.classList.add("hidden");
+      }
+    } else {
+      this.mapEl.classList.add("hidden");
     }
 
     // ---- ammo strip
@@ -192,10 +272,12 @@ export class Hud {
 
   /** Clear every transient layer (context switch / pointer-lock loss). */
   clear(): void {
-    this.hitmarkT = this.whisperT = this.subtitleT = this.flashT = 0;
+    this.hitmarkT = this.whisperT = this.subtitleT = this.flashT = this.bannerT = this.shockwaveT = 0;
     this.hitmark.className = "hitmarker";
     this.whisperEl.classList.remove("show");
     this.subtitleEl.classList.remove("show");
+    this.bannerEl.classList.remove("show");
+    this.mapEl.classList.add("hidden");
     this.flash.style.opacity = "0";
   }
 

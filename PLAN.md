@@ -42,7 +42,7 @@ Execute strictly in order. Do not start Slice `N+1` until Slice `N`'s npm gate (
   - **Gate:** `npm run gate:s5` *(runs `npx vitest run`, `npm run build`)*
   - **Commit:** `feat(slice-5): 3d planning table timed dilemmas marshals dispatch and f9 admin`
 
-- [ ] **Slice 6 — 7-Battle + Marengo Desaix Career, Fate Ledger Pivot, Save/Load & Sandbox Mode**
+- [x] **Slice 6 — 7-Battle + Marengo Desaix Career, Fate Ledger Pivot, Save/Load & Sandbox Mode**
   - **Goal:** Full 7-battle spine (`Lodi 1796 -> Pyramids 1798 -> Marengo 1800 [3-min Desaix Canon Interlude with defeat disabled, 12m hop radius, 15s post-fall invulnerability] -> Austerlitz 1805 -> Jena 1806 -> Wagram 1809 [1809 Pivot Bookmark] -> Leipzig 1813 [Pivot] -> Modular Finale [Dover / Paris Schism / Waterloo]`), Win/Lose triggers (`>=4/6` tacks for `45s` or `>=75%` enemy rout; `100%` friendly rout or `12:00` `<3/6` tacks) + Battle-Loss flows (including B7 `[SEAL HISTORY]`), `CampaignState` Fate Ledger + versioned `localStorage` (`napoleon_fps_save_v1` with try/catch + 2-step "Burn Current Career?" confirmation), `60ms` "History Breaks" shockwave, **Sandbox Skirmish Mode** (`persistWrites = false`, `finaleVariant`), Diegetic Title Menu (`MainMenu.ts`, `SkirmishModal.ts`), and Printable PNG Alt-History Textbook Card (`TextbookCard.ts` via `canvas.toDataURL`).
   - **Files:** `src/sim/campaignState.ts`, `src/data/battles.ts`, `src/ui/MainMenu.ts`, `src/ui/SkirmishModal.ts`, `src/ui/TextbookCard.ts`, `tests/campaign.test.ts`
   - **Gate:** `npm run gate:s6` *(runs `npx vitest run`, `npm run build`)*

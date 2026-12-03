@@ -1,23 +1,26 @@
-// Slice 2 game bootstrap: renderer + assets + terrain + instanced batches + viewmodel +
-// HUD + Esc pause, all driven by the pure `Sim`. Every scrap of DOM / pointer-lock /
-// Web Audio glue lives here so `src/sim/` stays 100% pure and headless-testable.
+// Game bootstrap: renderer + assets + terrain + instanced batches (soldiers, horses,
+// 6 gib pools, blood bursts, RG8 decals, breakable props, smoke puffs) + screen splatter +
+// 16-voice partitioned AudioEngine + viewmodel + HUD + Esc pause, all driven by pure `Sim`.
 import * as THREE from "three";
 import { GameRenderer, type Tier } from "./render/renderer";
 import { loadAssets, type Assets } from "./render/assets";
 import { applyEnv, ENV, ENV_DEFAULT } from "./render/env";
 import { SoldierInstanced } from "./render/soldierInstanced";
 import { HorseInstanced } from "./render/horseInstanced";
+import { GibPools, BloodBursts } from "./render/gibPools";
+import { BreakablePropsBatch, DecalBatch, SmokePool } from "./render/decalTerrain";
+import { ScreenSplatter } from "./render/screenSplatter";
 import { TerrainMesh } from "./render/terrainMesh";
 import { PlayerViewmodel, IDLE_VM, type VmInput } from "./render/playerViewmodel";
 import { Hud } from "./ui/hud";
 import { PauseModal } from "./ui/PauseModal";
 import { InputRouter } from "./input/inputContext";
-import { HITMARK_VOICE } from "./audio/hitmark";
+import { AudioEngine } from "./audio/audioEngine";
 import { BALANCE } from "./data/balance";
 import { Sim, type FrameInput } from "./sim/stepSim";
-import { EV } from "./sim/events";
+import { PROP_KIND } from "./sim/props";
 import { stageProgress } from "./sim/weapons";
-import { ANIM, MELEE_PHASE, SLOT, type Action } from "./sim/types";
+import { ANIM, ORDER, SLOT, type Action } from "./sim/types";
 
 export interface GameHandle {
   gr: GameRenderer;
@@ -27,6 +30,11 @@ export interface GameHandle {
   hud: Hud;
   pause: PauseModal;
   vm: PlayerViewmodel;
+  audio: AudioEngine;
+  gibs: GibPools;
+  decals: DecalBatch;
+  smoke: SmokePool;
+  splatter: ScreenSplatter;
   dispose(): void;
 }
 
@@ -34,24 +42,35 @@ export interface GameHandle {
 const MELEE_PHASE_SEC = [1, 0.18, 0.1, 0.38];
 
 /* ------------------------------------------------------------------ *
- * Slice 2 skirmish scenario — Bridge of Lodi frontline
+ * Bridge of Lodi frontline skirmish (FormationTree + Breakable Props)
  * ------------------------------------------------------------------ */
 
 export function spawnSkirmish(sim: Sim): void {
   const w = sim.world;
   const hf = sim.hf;
+  const fm = sim.formations;
+  fm.clear();
+  sim.props.clear();
 
-  // French line: 3 ranks x 12 files on the near bank
-  for (let r = 0; r < 3; r++) {
-    for (let f = 0; f < 12; f++) {
+  // French Wing -> Division -> 2 Squads (24 men each)
+  const frWing = fm.addNode("WING", 0, -1, { x: 0, z: -24, yaw: 0, order: ORDER.ADVANCE });
+  const frDiv = fm.addNode("DIVISION", 0, frWing.id, { x: 0, z: -24, yaw: 0, order: ORDER.ADVANCE });
+  const frSqL = fm.addNode("SQUAD", 0, frDiv.id, { x: -10, z: -23, yaw: 0, files: 8, order: ORDER.ADVANCE, volleyCd: 3.0 });
+  const frSqR = fm.addNode("SQUAD", 0, frDiv.id, { x: 10, z: -23, yaw: 0, files: 8, order: ORDER.ADVANCE, volleyCd: 4.1 });
+
+  const frSquads = [frSqL, frSqR];
+  const slotPos = { x: 0, z: 0 };
+  for (let s = 0; s < frSquads.length; s++) {
+    const sq = frSquads[s];
+    for (let k = 0; k < 24; k++) {
       const i = w.allocSoldier();
       if (i < 0) return;
+      fm.slotWorldPos(sq, k, slotPos);
       w.sFaction[i] = 0;
-      w.sSquad[i] = r;
-      w.sRankIdx[i] = f;
-      w.sPosX[i] = (f - 5.5) * 1.55;
-      w.sPosZ[i] = -22 - r * 1.7;
-      w.sPosY[i] = hf.heightAt(w.sPosX[i], w.sPosZ[i]);
+      fm.assignSoldier(w, i, sq.id, k);
+      w.sPosX[i] = slotPos.x;
+      w.sPosZ[i] = slotPos.z;
+      w.sPosY[i] = hf.heightAt(slotPos.x, slotPos.z);
       w.sYaw[i] = 0;
       w.sAnim[i] = ANIM.IDLE;
       w.sMorale[i] = BALANCE.morale.lineStart;
@@ -60,11 +79,12 @@ export function spawnSkirmish(sim: Sim): void {
     }
   }
 
-  // the eagle: a sergeant 5m to the player's left radiating the Fallen Eagle aura
+  // Eagle bearer radiating the Fallen Eagle aura on the player's left
   const eagle = w.allocSoldier();
   if (eagle >= 0) {
     w.sFaction[eagle] = 2;
     w.sEagle[eagle] = 1;
+    fm.assignSoldier(w, eagle, frSqL.id, 0);
     w.sPosX[eagle] = -5;
     w.sPosZ[eagle] = -21;
     w.sPosY[eagle] = hf.heightAt(-5, -21);
@@ -73,23 +93,47 @@ export function spawnSkirmish(sim: Sim): void {
     w.sChambered[eagle] = 1;
   }
 
-  // Austrian line: 3 ranks x 12 files across the bridge
-  for (let r = 0; r < 3; r++) {
-    for (let f = 0; f < 12; f++) {
+  // Austrian Wing -> Division -> 2 Squads (24 men each) across the bridge
+  const auWing = fm.addNode("WING", 1, -1, { x: 0, z: 26, yaw: Math.PI, order: ORDER.HOLD });
+  const auDiv = fm.addNode("DIVISION", 1, auWing.id, { x: 0, z: 26, yaw: Math.PI, order: ORDER.HOLD });
+  const auSqL = fm.addNode("SQUAD", 1, auDiv.id, { x: -10, z: 27, yaw: Math.PI, files: 8, order: ORDER.HOLD, volleyCd: 4.2 });
+  const auSqR = fm.addNode("SQUAD", 1, auDiv.id, { x: 10, z: 27, yaw: Math.PI, files: 8, order: ORDER.HOLD, volleyCd: 5.5 });
+
+  const auSquads = [auSqL, auSqR];
+  for (let s = 0; s < auSquads.length; s++) {
+    const sq = auSquads[s];
+    for (let k = 0; k < 24; k++) {
       const i = w.allocSoldier();
       if (i < 0) return;
+      fm.slotWorldPos(sq, k, slotPos);
       w.sFaction[i] = 1;
-      w.sSquad[i] = r;
-      w.sRankIdx[i] = f;
-      w.sPosX[i] = (f - 5.5) * 1.55;
-      w.sPosZ[i] = 26 + r * 1.7;
-      w.sPosY[i] = hf.heightAt(w.sPosX[i], w.sPosZ[i]);
+      fm.assignSoldier(w, i, sq.id, k);
+      w.sPosX[i] = slotPos.x;
+      w.sPosZ[i] = slotPos.z;
+      w.sPosY[i] = hf.heightAt(slotPos.x, slotPos.z);
       w.sYaw[i] = Math.PI;
       w.sAnim[i] = ANIM.IDLE;
       w.sMorale[i] = BALANCE.morale.lineStart;
       w.sChambered[i] = 1;
       w.sReserve[i] = 24;
     }
+  }
+
+  // 2-State Snap-Shatter breakable props along the embankments
+  const propSpots: Array<[number, number, number, number]> = [
+    [PROP_KIND.WOODEN_FENCE, -14, -14, 0.1],
+    [PROP_KIND.WOODEN_FENCE, -8, -14, 0],
+    [PROP_KIND.WOODEN_FENCE, 9, -14, -0.1],
+    [PROP_KIND.WOODEN_FENCE, 15, -14, 0.05],
+    [PROP_KIND.ARTILLERY_CART, -16, -24, 0.5],
+    [PROP_KIND.ARTILLERY_CART, 17, 24, -0.6],
+    [PROP_KIND.EARTHWORK_REDOUBT, -12, 22, Math.PI],
+    [PROP_KIND.EARTHWORK_REDOUBT, 12, 22, Math.PI],
+    [PROP_KIND.VILLAGE_BARN, -26, 20, 0.3],
+    [PROP_KIND.VILLAGE_BARN, 28, -22, -0.2],
+  ];
+  for (const [kind, px, pz, yaw] of propSpots) {
+    sim.props.add(kind as 0 | 1 | 2 | 3, px, hf.heightAt(px, pz), pz, yaw);
   }
 
   // six horses on the French flank: mountable with `E` inside 2.5m
@@ -107,7 +151,7 @@ export function spawnSkirmish(sim: Sim): void {
 
   const p = sim.player;
   p.x = 0;
-  p.z = -20.4; // half a pace ahead of rank 0 so squadmates never clip the near plane
+  p.z = -20.4;
   p.y = hf.heightAt(0, -20.4);
   p.yaw = 0;
   p.pitch = 0;
@@ -115,8 +159,8 @@ export function spawnSkirmish(sim: Sim): void {
   w.sPosY[p.slot] = p.y;
   w.sPosZ[p.slot] = p.z;
   w.sYaw[p.slot] = 0;
-  w.sSquad[p.slot] = 0;
-  w.sRankIdx[p.slot] = 6;
+  w.sSquad[p.slot] = frSqL.id;
+  w.sRankIdx[p.slot] = 4;
 }
 
 /* ------------------------------------------------------------------ *
@@ -138,21 +182,40 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
   sim.attachFrustum((x, z) => gr.inFrustum(x, z));
 
   const terrain = new TerrainMesh(sim.hf);
-  gr.scene.add(terrain.mesh);
-
   const soldiers = new SoldierInstanced(assets.soldier, assets.palette);
   const horses = new HorseInstanced(assets.horse, assets.palette);
-  gr.scene.add(soldiers.mesh, horses.mesh);
+  const gibs = new GibPools(assets.gibs, assets.palette);
+  const bursts = new BloodBursts();
+  const decals = new DecalBatch(sim.hf);
+  const propBatch = new BreakablePropsBatch(sim.props, assets.props, assets.palette);
+  const smokePool = new SmokePool();
+  const splatter = new ScreenSplatter(document.getElementById("splatter") as HTMLCanvasElement | null);
+  const audio = new AudioEngine();
+
+  gr.scene.add(terrain.mesh, propBatch.mesh, decals.mesh, soldiers.mesh, horses.mesh, gibs.group, bursts.mesh, smokePool.mesh);
 
   const vm = new PlayerViewmodel(assets.palette);
   gr.camera.rotation.order = "YXZ";
   gr.camera.add(vm.root);
   gr.scene.add(gr.camera);
 
+  const applyTierCaps = (t: Tier): void => {
+    gr.setTier(t);
+    gibs.setCap(gr.caps.gibs);
+    decals.setCap(gr.caps.decals);
+    smokePool.setCap(gr.caps.smoke);
+  };
+  applyTierCaps("MED");
+
   gr.registerReupload(() => {
     soldiers.reupload();
     horses.reupload();
     terrain.reupload();
+    gibs.reupload();
+    bursts.reupload();
+    decals.reupload();
+    propBatch.reupload();
+    smokePool.reupload();
     vm.reupload();
   });
 
@@ -161,7 +224,6 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
   const hud = new Hud(hudRoot);
   const router = new InputRouter(canvas);
 
-  // ---- start overlay: one real gesture unlocks PointerLock AND the Web Audio context
   const startOverlay = document.createElement("div");
   startOverlay.id = "start-overlay";
   startOverlay.className = "screen";
@@ -173,7 +235,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
       <hr class="rule" />
       <p>The iron sights are your only crosshair. <b>R</b> reloads in four stages &mdash; tap
       <b>R</b> again mid-<b>RAM</b> to ram it home 0.55s faster. <b>2</b> draws the sabre,
-      <b>RMB</b> snap-parries. <b>E</b> mounts a horse.</p>
+      <b>RMB</b> snap-parries. <b>E</b> mounts a horse. <b>H</b> wipes your face.</p>
       <button class="wax-btn enter">Enter the Field</button>
     </div>`;
   uiRoot.appendChild(startOverlay);
@@ -204,15 +266,15 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
       if (document.pointerLockElement === canvas) document.exitPointerLock();
       startOverlay.classList.remove("hidden");
     },
-    onTier: (t: Tier) => gr.setTier(t),
+    onTier: (t: Tier) => applyTierCaps(t),
   });
   pause.setTier("MED");
 
   function enterCombat(): void {
     started = true;
     startOverlay.classList.add("hidden");
-    HITMARK_VOICE.unlock();
-    HITMARK_VOICE.setMasterVolume(BALANCE.audio.masterVolume);
+    audio.unlock();
+    audio.setMasterVolume(BALANCE.audio.masterVolume);
     router.setContext("COMBAT");
     void canvas.requestPointerLock();
   }
@@ -220,18 +282,17 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
   function pauseGame(): void {
     if (!started || router.context !== "COMBAT") return;
     router.setContext("PAUSED");
+    router.flush();
     sim.paused = true;
     sim.mapHeld = false;
     hud.clear();
-    HITMARK_VOICE.suspend();
+    audio.suspend();
     pause.open();
     if (document.pointerLockElement === canvas) document.exitPointerLock();
   }
 
   startOverlay.querySelector(".enter")?.addEventListener("click", () => enterCombat());
 
-  // Esc inside pointer lock is swallowed by the browser, so lock-loss is the authoritative
-  // pause trigger; the routed PAUSE action covers the already-unlocked case.
   document.addEventListener("pointerlockchange", () => {
     router.flush();
     if (document.pointerLockElement !== canvas) {
@@ -241,20 +302,23 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
     }
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) pauseGame();
+    if (document.hidden) {
+      router.flush();
+      pauseGame();
+    }
   });
 
   const vmInput: VmInput = { ...IDLE_VM };
 
-  function drainEvents(): void {
+  function drainEvents(dt: number): void {
     const ev = sim.events;
     hud.consume(ev);
-    for (let i = 0; i < ev.count; i++) {
-      const k = ev.kind[i];
-      // the hitmarker thud is un-ducked and un-stealable: it always plays
-      if (k === EV.HITMARK) HITMARK_VOICE.thud(ev.a[i] === 1);
-      else if (k === EV.PARRY) HITMARK_VOICE.thud(true);
-    }
+    gibs.consume(ev);
+    bursts.consume(ev);
+    decals.consume(ev);
+    smokePool.consume(ev);
+    splatter.consume(ev);
+    audio.consume(ev, dt, sim.player.x, sim.player.z, sim.player.yaw);
   }
 
   function tick(now: number): void {
@@ -300,12 +364,11 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
         sim.step(dt, frame);
         frame.actionCount = 0;
 
-        // the Austrian battery keeps the sky whistling
         enemyGunCd -= dt;
         if (enemyGunCd <= 0) {
           enemyGunCd = 9 + sim.rng.range(0, 5);
-          const tx = sim.player.x + sim.rng.range(-9, 9);
-          const tz = sim.player.z + sim.rng.range(-7, 7);
+          const tx = sim.player.x + sim.rng.range(-12, 12);
+          const tz = sim.player.z + sim.rng.range(-8, 8);
           const gx = tx - 10;
           const gz = tz + 70;
           sim.artillery.fire(gx, sim.hf.heightAt(gx, gz) + 1.2, gz, tx, tz, sim.hf, sim.events);
@@ -317,7 +380,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
       lastLookDY = 0;
     }
 
-    drainEvents();
+    drainEvents(dt);
 
     // ---- camera: eye + trauma shake, yaw offset by PI so local -Z is world forward
     const p = sim.player;
@@ -361,9 +424,22 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
     soldiers.setHiddenSlot(p.dead ? -1 : p.slot);
     soldiers.update(sim.world);
     horses.update(sim.world);
+    gibs.update(combat ? dt : 0, sim.hf);
+    bursts.update(combat ? dt : 0);
+    decals.update();
+    propBatch.sync(sim.props);
+    smokePool.update(combat ? dt : 0, sim.smoke);
+    splatter.update(combat ? dt : 0);
+
     ENV.uTime.value = sim.time;
     gr.updateFrustum();
     gr.render();
+
+    // clear partial update ranges post-render so stale ranges never leak
+    gibs.clearMarks();
+    bursts.clearMarks();
+    decals.clearMarks();
+    smokePool.clearMarks();
 
     hud.update(dt, sim);
     sim.endFrame();
@@ -383,14 +459,25 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
     hud,
     pause,
     vm,
+    audio,
+    gibs,
+    decals,
+    smoke: smokePool,
+    splatter,
     dispose: () => {
       router.dispose();
       hud.dispose();
       pause.dispose();
       startOverlay.remove();
       terrain.dispose();
+      gibs.dispose();
+      bursts.dispose();
+      decals.dispose();
+      propBatch.dispose();
+      smokePool.dispose();
+      splatter.clear();
       vm.dispose();
-      HITMARK_VOICE.dispose();
+      audio.dispose();
     },
   };
 }

@@ -24,7 +24,7 @@ Execute strictly in order. Do not start Slice `N+1` until Slice `N`'s npm gate (
   - **Gate:** `npm run gate:s2` *(runs `npx vitest run`, `npm run build`)*
   - **Commit:** `feat(slice-2): frontline fps weapons 60hz melee horse smoke grid and pause modal`
 
-- [ ] **Slice 3 — Formation AI, Gore/Dismemberment Pools, Breakable Props & 16-Voice Audio**
+- [x] **Slice 3 — Formation AI, Gore/Dismemberment Pools, Breakable Props & 16-Voice Audio**
   - **Goal:** `4m` (`64x64`) Spatial Hash, 4Hz squad pathing + 15Hz 4-bucket AI, Rayless Volley Cones (`6.5s` AI squad reload, `0.25s` ripple, `4.8 deg` base / `3.2 deg` `<30m` spread), 6 dedicated Gib `InstancedMesh` pools (contiguous awake prefix `[0..awakeCount)` + unit-tested `markRange` helper), 256 Blood Bursts, `1,024` `3x3` `RG8` heightmap-snapped blood/crater decals, `18/12/12` per-tick gore cap (`2/2/2` player-first reservation), 2-State Snap-Shatter breakable props, Screen Splatter (35% clear center sight-ring + `0.35s` non-interrupting `H` wipe), 16-voice partitioned Web Audio (`4` un-stealable Player/UX + `12` World + `voiceBank.ts` drop-in hooks), and expanded WebGL smoke test.
   - **Files:** `src/sim/spatialHash.ts`, `src/sim/formationTree.ts`, `src/sim/stepSim.ts`, `src/render/gibPools.ts`, `src/render/decalTerrain.ts`, `src/render/screenSplatter.ts`, `src/audio/audioEngine.ts`, `src/audio/voiceBank.ts`, `tests/sim.test.ts`, `tests/webgl_smoke.spec.ts`
   - **Gate:** `npm run gate:s3` *(runs `npx vitest run`, `npx playwright test tests/webgl_smoke.spec.ts`, `npm run build`)*

@@ -5,13 +5,16 @@ import { BALANCE, type BalanceConfig } from "../data/balance";
 import { SOLDIER_CLIPS } from "../data/animClips";
 import { Artillery, GoreBudget, applyDamage, hitscan, spreadDeg, volleyCone, type ShotResult, type VolleySpec } from "./ballistics";
 import { EV, EventRing } from "./events";
+import { FormationTree } from "./formationTree";
 import { damageHorse, seatRider, stepHorse, stepMounts, type HorseInput } from "./horseFSM";
-import { MELEE_KIND, ORDER, SLOT, SPECIAL, WEAPON, HINT, HINT_COUNT, ZONE, type Action } from "./types";
+import { MELEE_KIND, ORDER, SLOT, SPECIAL, WEAPON, HINT, HINT_COUNT, ZONE, type Action, type OrderId } from "./types";
 import { hitStopRemaining, startMelee, requestParry, stepMeleeMicro, type MeleeFx } from "./melee";
 import { stepEagleAura, stepMorale, shockMorale, reloadTimeMult } from "./morale";
 import { applyLook, cameraShake, damagePlayer, moveOnFoot, makePlayer, syncMount, toggleMount, tryVault, addTrauma, stepPlayerTimers, type PlayerInput, type PlayerState } from "./player";
+import { PropWorld } from "./props";
 import { Rng } from "./rng";
 import { SmokeGrid } from "./smokeGrid";
+import { SpatialHash } from "./spatialHash";
 import { archetypeFor, generateHeightfield, type Heightfield } from "./terrain";
 import { fireGun, interruptReload, makeGun, pauseReload, resumeReload, resetAmmo, scavengeMusket, startReload, tickReload, tryActiveRam, VolleySync, type GunState } from "./weapons";
 import { BRAIN_PLAYER, S_ALIVE, S_CORPSE, S_DYING, WorldSoA } from "./worldSoA";
@@ -69,6 +72,9 @@ export interface SimOptions {
 
 export class Sim {
   readonly world = new WorldSoA();
+  readonly hash = new SpatialHash();
+  readonly formations = new FormationTree();
+  readonly props = new PropWorld();
   readonly smoke = new SmokeGrid(0x51ce7e5);
   readonly events = new EventRing(1024);
   readonly artillery = new Artillery();
@@ -197,6 +203,7 @@ export class Sim {
 
     this.smoke.step(dt);
     this.sync.step(dt);
+    this.hash.rebuild(this.world);
 
     this.stepPlayer(dt, frame);
 
@@ -212,6 +219,31 @@ export class Sim {
     stepMounts(this.world, dt, this.events, this.hf);
     syncMount(this.player, this.world, this.B);
 
+    // 4Hz staggered squad pathing + 15Hz 4-bucket AI + per-squad rayless volleys
+    if (this.formations.squads.length > 0) {
+      const pSq = this.world.sSquad[this.player.slot];
+      this.formations.step(
+        dt,
+        this.world,
+        this.hf,
+        this.hash,
+        this.smoke,
+        this.rng,
+        this.events,
+        this.budget,
+        this.playerFaction,
+        pSq,
+        () => {
+          this.sync.arm(this.B);
+          this.whisper(HINT.DRUM);
+        },
+        () => {
+          this.sync.feu(this.time, this.B);
+        },
+        this.B,
+      );
+    }
+
     // 60Hz <8m melee micro-sim (fixed substep keeps the 200ms Snap-Parry frame-accurate)
     this.meleeAcc += dt;
     let guard = 0;
@@ -226,14 +258,17 @@ export class Sim {
     const selfStop = hitStopRemaining(this.world, this.player.slot);
     if (selfStop > this.player.hitStop) this.player.hitStop = selfStop;
 
+    const evBeforeArt = this.events.count;
     this.artillery.step(dt, this.world, this.hf, this.smoke, this.rng, this.events, this.budget, this.fx, this.player.slot);
-    this.stepVolleyDirector(dt);
+    this.stepPropImpacts(evBeforeArt);
+    if (this.formations.squads.length === 0) this.stepVolleyDirector(dt);
     this.stepHorseDamage();
 
     stepEagleAura(this.world, dt, this.B);
     stepMorale(this.world, dt, this.B, this.events);
     this.stepSoldiers(dt);
     this.collectDrops();
+    this.stepSplatterFromHits();
     this.stepHints();
 
     stepPlayerTimers(this.player, this.world, dt, this.player.mount === "MOUNTED" && this.player.horse >= 0 ? this.world.hSpeed[this.player.horse] : 0, this.B);
@@ -425,8 +460,12 @@ export class Sim {
 
   private issueOrder(o: number): void {
     this.order = o;
-    for (let i = 0; i < this.world.sHigh; i++) {
-      if (this.world.sState[i] === S_ALIVE && this.world.sFaction[i] === this.playerFaction) this.world.sOrder[i] = o;
+    if (this.formations.nodes.length > 0) {
+      this.formations.setFactionOrder(this.playerFaction, o as OrderId, this.world);
+    } else {
+      for (let i = 0; i < this.world.sHigh; i++) {
+        if (this.world.sState[i] === S_ALIVE && this.world.sFaction[i] === this.playerFaction) this.world.sOrder[i] = o;
+      }
     }
     this.events.push(EV.ORDER, o);
     this.events.push(EV.BUGLE, o);
@@ -568,6 +607,8 @@ export class Sim {
     this.events.push(EV.TRACER, mx, my, mz, res.x, res.y, res.z);
     this.smoke.add(mx, mz, pistol ? 0.35 : 0.85, 1.6);
     this.events.push(EV.SMOKE_PUFF, mx, my, mz, pistol ? 0.4 : 1.0);
+    // faint powder grime specks on repeated firing
+    this.events.push(EV.SPLATTER, 2, pistol ? 0.08 : 0.14);
     addTrauma(p, this.B.camera.musketTrauma * (pistol ? 0.6 : 1));
     this.recoil = 1;
 
@@ -734,11 +775,12 @@ export class Sim {
       if (st === 0) continue;
 
       if (st === S_ALIVE) {
-        // AI reload countdown -> re-chamber
+        // AI reload + melee cooldown countdown
         if (w.sReload[i] > 0) {
           w.sReload[i] = Math.max(0, w.sReload[i] - dt);
           if (w.sReload[i] === 0) w.sChambered[i] = 1;
         }
+        if (w.sMeleeCd[i] > 0) w.sMeleeCd[i] = Math.max(0, w.sMeleeCd[i] - dt);
         if (w.sSpawnGrace[i] > 0 && i !== this.player.slot) w.sSpawnGrace[i] = Math.max(0, w.sSpawnGrace[i] - dt);
         if (w.sHitStop[i] !== 0) continue; // frozen: no animPhase advance
 
@@ -828,6 +870,34 @@ export class Sim {
     }
   }
 
+  /** Cannon impacts snap-shatter intact breakable props inside the splash radius. */
+  private stepPropImpacts(fromEventIdx: number): void {
+    if (this.props.count === 0) return;
+    const ev = this.events;
+    const end = ev.count;
+    const splashR = this.B.weapons.cannonSplashM;
+    const coreDmg = this.B.weapons.cannonCoreDamage;
+    for (let i = fromEventIdx; i < end; i++) {
+      if (ev.kind[i] !== EV.CANNON_IMPACT) continue;
+      this.props.damageRadius(ev.a[i], ev.c[i], splashR, coreDmg, ev);
+    }
+  }
+
+  /** Close-range blood splatter (<3m) whenever a body is struck right in front of the player. */
+  private stepSplatterFromHits(): void {
+    const ev = this.events;
+    const end = ev.count;
+    const px = this.player.x;
+    const pz = this.player.z;
+    for (let i = 0; i < end; i++) {
+      if (ev.kind[i] !== EV.HIT) continue;
+      const d = Math.hypot(ev.a[i] - px, ev.c[i] - pz);
+      if (d < 3.0) {
+        ev.push(EV.SPLATTER, 0, Math.min(1, 1 - d / 3.0 + 0.25));
+      }
+    }
+  }
+
   private stepHints(): void {
     // [Tab] Map & Watch: first enemy volley that actually lands nearby
     if (!this.seenHints[HINT.MAP]) {
@@ -842,13 +912,15 @@ export class Sim {
     }
     // [Z]/[X]/[C]: first time the player has three kills to their name
     if (!this.seenHints[HINT.ORDERS] && this.playerKills >= 3) this.whisper(HINT.ORDERS);
-    // [H] Wipe Face: first blood on the lens
+    // [H] Wipe Face: first blood / mud lens splatter
     if (!this.seenHints[HINT.WIPE]) {
       const ev = this.events;
       for (let i = 0; i < ev.count; i++) {
-        if (ev.kind[i] !== EV.PLAYER_HURT) continue;
-        this.whisper(HINT.WIPE);
-        break;
+        const k = ev.kind[i];
+        if (k === EV.PLAYER_HURT || (k === EV.SPLATTER && (ev.a[i] === 0 || ev.a[i] === 1))) {
+          this.whisper(HINT.WIPE);
+          break;
+        }
       }
     }
   }

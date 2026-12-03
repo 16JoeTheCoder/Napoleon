@@ -34,6 +34,7 @@ async function main(): Promise<void> {
       isWebGL2: h.gr.renderer.capabilities.isWebGL2,
       gl: h.gr.gl(),
       stats: () => h.gr.stats(),
+      counts: () => h.counts(),
       gr: h.gr,
       world: h.world,
     };

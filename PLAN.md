@@ -48,7 +48,7 @@ Execute strictly in order. Do not start Slice `N+1` until Slice `N`'s npm gate (
   - **Gate:** `npm run gate:s6` *(runs `npx vitest run`, `npm run build`)*
   - **Commit:** `feat(slice-6): 7-battle career marengo desaix save-load sandbox and textbook card`
 
-- [ ] **Slice 7 — 17+ Pre-Warm Shield, DPR/Fog Governor, Context Recovery & Final Stress Gate**
+- [x] **Slice 7 — 17+ Pre-Warm Shield, DPR/Fog Governor, Context Recovery & Final Stress Gate**
   - **Goal:** `17+` Boot Warning (`BootWarning.ts`, `Brutality: Full / Reduced`) gating *"Enter Camp"* on `renderer.compileAsync()` over `scale(0.001)` `frustumCulled = false` dummies + `AudioContext` unlock, 30-frame silent boot probe (`Low/Med/High` DPR `1.0/1.25/1.5`), Smooth Powder-Fog Governor (step DPR->`1.0` first, then 3s hysteresis `<48 / >57 FPS`), `webglcontextlost`/`restored` re-upload, Horizon Phantom Divisions, and full Playwright SwiftShader stress gate (`550` soldiers / `40` horses / `150` smoke / `50` gibs, `gl.getError() === 0`, `calls <= 35`).
   - **Files:** `src/render/fogGovernor.ts`, `src/ui/BootWarning.ts`, `tests/webgl_smoke.spec.ts`
   - **Gate:** `npm run gate:s7` *(runs `py -3 tools/validate_assets.py`, `npx vitest run`, `npx playwright test tests/webgl_smoke.spec.ts`, `npm run build`)*

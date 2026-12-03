@@ -14,7 +14,9 @@ import { ScreenSplatter } from "./render/screenSplatter";
 import { TerrainMesh } from "./render/terrainMesh";
 import { PlayerViewmodel, IDLE_VM, type VmInput } from "./render/playerViewmodel";
 import { PlanningTable3D, type TacticalTack } from "./render/planningTable";
+import { FogGovernor, HorizonPhantoms, runBootTierProbe } from "./render/fogGovernor";
 import { Hud } from "./ui/hud";
+import { BootWarning } from "./ui/BootWarning";
 import { PauseModal } from "./ui/PauseModal";
 import { PocketWatchUI } from "./ui/PocketWatch";
 import { PostBattleDispatch, type DispatchSummary } from "./ui/PostBattleDispatch";
@@ -54,6 +56,7 @@ export interface GameHandle {
   assets: Assets;
   router: InputRouter;
   hud: Hud;
+  bootWarning: BootWarning;
   pause: PauseModal;
   admin: AdminDrawerF9;
   watch: PocketWatchUI;
@@ -62,9 +65,12 @@ export interface GameHandle {
   skirmish: SkirmishModal;
   textbook: TextbookCard;
   table: PlanningTable3D;
+  fogGovernor: FogGovernor;
+  phantoms: HorizonPhantoms;
   dilemma: TentDilemmaFSM;
   marengo: MarengoFSM;
   campaign: () => CampaignState;
+  prewarmDone: () => boolean;
   vm: PlayerViewmodel;
   audio: AudioEngine;
   gibs: GibPools;
@@ -277,6 +283,8 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
   const splatter = new ScreenSplatter(document.getElementById("splatter") as HTMLCanvasElement | null);
   const audio = new AudioEngine();
   const table = new PlanningTable3D();
+  const fogGovernor = new FogGovernor();
+  const phantoms = new HorizonPhantoms();
   const dilemma = new TentDilemmaFSM();
   const marengo = new MarengoFSM();
 
@@ -288,8 +296,20 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
   let startEnAlive = 0;
   let lastMarengoSub: string | null = null;
   let lastDilemmaElsterBlown = false;
+  let prewarmDone = false;
 
-  gr.scene.add(terrain.mesh, propBatch.mesh, decals.mesh, soldiers.mesh, horses.mesh, gibs.group, bursts.mesh, smokePool.mesh, table.root);
+  gr.scene.add(
+    terrain.mesh,
+    propBatch.mesh,
+    decals.mesh,
+    soldiers.mesh,
+    horses.mesh,
+    gibs.group,
+    bursts.mesh,
+    smokePool.mesh,
+    phantoms.mesh,
+    table.root,
+  );
 
   const vm = new PlayerViewmodel(assets.palette);
   gr.camera.rotation.order = "YXZ";
@@ -298,6 +318,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
 
   const applyTierCaps = (t: Tier): void => {
     gr.setTier(t);
+    fogGovernor.setTier(t);
     gibs.setCap(gr.caps.gibs);
     decals.setCap(gr.caps.decals);
     smokePool.setCap(gr.caps.smoke);
@@ -314,6 +335,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
     decals.reupload();
     propBatch.reupload();
     smokePool.reupload();
+    phantoms.reupload();
     vm.reupload();
   });
 
@@ -371,6 +393,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
       env.fogFar = 210;
     }
     applyEnv(env);
+    fogGovernor.setBaseFog(env.fogNear, env.fogFar);
     gr.scene.background = new THREE.Color(env.sky);
     setEnemyUniform(
       cfg.enemyUniform.coat,
@@ -845,17 +868,96 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
     audio.consume(ev, dt, sim.player.x, sim.player.z, sim.player.yaw);
   }
 
-  // Open Diegetic Main Menu over Live 3D Command Tent on boot
+  // ---- 17+ Boot Warning & Pre-Warm Shield (30-frame tier probe + scale(0.001) frustumCulled=false compileAsync)
+  const bootWarning = new BootWarning(uiRoot, {
+    onBrutalityChange: (b) => {
+      campaign.settings.brutality = b;
+    },
+    onEnterCamp: (b) => {
+      campaign.settings.brutality = b;
+      patchBalance({ gore: { reducedMode: b === "REDUCED" } });
+      audio.unlock();
+      audio.setMasterVolume(BALANCE.audio.masterVolume);
+      openMainMenu();
+    },
+  });
+
+  // Load initial battle behind the 17+ Boot Warning, run 30-frame silent hardware probe & compileAsync()
   loadBattle(activeCfg, activeMods);
-  openMainMenu();
+  table.setVisible(true);
+  router.setContext("MENU");
+
+  void (async () => {
+    // 1. Silent 30-frame hardware tier probe (Low 1.0 / Med 1.25 / High 1.5)
+    const detectedTier = await runBootTierProbe((done, total) => {
+      bootWarning.setProgress((done / total) * 0.65, `Probing graphics tier (${done}/${total} frames)…`);
+    });
+    applyTierCaps(detectedTier);
+    pause.setTier(detectedTier);
+
+    // 2. Mount scale(0.001) frustumCulled=false dummies of every battlefield pool with final shadow/fog flags
+    bootWarning.setProgress(0.75, `Compiling WebGL2 shaders (${detectedTier})…`);
+    const dummyGroup = new THREE.Group();
+    const ident = new THREE.Matrix4();
+    const makeDummy = (src: THREE.Mesh): THREE.Mesh => {
+      const m =
+        src instanceof THREE.InstancedMesh
+          ? new THREE.InstancedMesh(src.geometry, src.material, 1)
+          : new THREE.Mesh(src.geometry, src.material);
+      if (m instanceof THREE.InstancedMesh) {
+        m.setMatrixAt(0, ident);
+        m.instanceMatrix.needsUpdate = true;
+      }
+      m.scale.setScalar(0.001);
+      m.frustumCulled = false;
+      return m;
+    };
+    const dummyMatTargets: THREE.Mesh[] = [
+      soldiers.mesh,
+      horses.mesh,
+      bursts.mesh,
+      decals.mesh,
+      propBatch.mesh,
+      smokePool.mesh,
+      phantoms.mesh,
+      terrain.mesh,
+    ];
+    for (const src of dummyMatTargets) {
+      dummyGroup.add(makeDummy(src));
+    }
+    for (const child of gibs.group.children) {
+      if (child instanceof THREE.Mesh) {
+        dummyGroup.add(makeDummy(child));
+      }
+    }
+    gr.scene.add(dummyGroup);
+    try {
+      await gr.compile();
+    } catch {
+      // Non-fatal fallback on older software contexts
+    }
+    gr.scene.remove(dummyGroup);
+    for (const child of dummyGroup.children) {
+      if (child instanceof THREE.InstancedMesh) child.dispose();
+    }
+
+    prewarmDone = true;
+    bootWarning.markReady(detectedTier);
+  })();
 
   function tick(now: number): void {
-    const dt = Math.max(0, Math.min((now - last) / 1000, 0.05));
+    const rawDt = Math.max(0.0005, (now - last) / 1000);
+    const dt = Math.max(0, Math.min(rawDt, 0.05));
     last = now;
 
     const combat = started && router.context === "COMBAT";
     const inTent = router.context === "TENT_DILEMMA";
     const inMenu = router.context === "MENU";
+
+    if (combat && prewarmDone) {
+      const gov = fogGovernor.step(dt, 1 / rawDt, true);
+      if (Math.abs(gr.dprCap - gov.dprCap) > 0.01) gr.setDprCap(gov.dprCap);
+    }
 
     if (combat) {
       const [dx, dy] = router.consumeMouse();
@@ -1045,6 +1147,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
     assets,
     router,
     hud,
+    bootWarning,
     pause,
     admin,
     watch,
@@ -1053,9 +1156,12 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
     skirmish,
     textbook,
     table,
+    fogGovernor,
+    phantoms,
     dilemma,
     marengo,
     campaign: () => campaign,
+    prewarmDone: () => prewarmDone,
     vm,
     audio,
     gibs,
@@ -1065,6 +1171,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
     dispose: () => {
       router.dispose();
       hud.dispose();
+      bootWarning.dispose();
       pause.dispose();
       admin.dispose();
       watch.dispose();
@@ -1073,6 +1180,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
       skirmish.dispose();
       textbook.dispose();
       table.dispose();
+      phantoms.dispose();
       terrain.dispose();
       gibs.dispose();
       bursts.dispose();

@@ -53,6 +53,10 @@ async function main(): Promise<void> {
     sim: g.sim,
     router: g.router,
     hud: g.hud,
+    bootWarning: g.bootWarning,
+    mainMenu: g.mainMenu,
+    fogGovernor: g.fogGovernor,
+    prewarmDone: g.prewarmDone,
     pause: g.pause,
     vm: g.vm,
   };

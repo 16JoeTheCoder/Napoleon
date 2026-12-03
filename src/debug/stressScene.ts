@@ -8,6 +8,7 @@ import { HorseInstanced } from "../render/horseInstanced";
 import { BloodBursts, GIB_KIND, GibPools, type GibKind } from "../render/gibPools";
 import { BreakablePropsBatch, DECAL_KIND, DecalBatch, SMOKE_QUAD_CAP, SmokePool } from "../render/decalTerrain";
 import { TerrainMesh } from "../render/terrainMesh";
+import { HorizonPhantoms } from "../render/fogGovernor";
 import { applyEnv, ENV_DEFAULT } from "../render/env";
 import { PropWorld } from "../sim/props";
 import { SmokeGrid } from "../sim/smokeGrid";
@@ -123,6 +124,7 @@ export async function bootStress(canvas: HTMLCanvasElement): Promise<StressHandl
   const decals = new DecalBatch(hf);
   const propBatch = new BreakablePropsBatch(props, assets.props, assets.palette);
   const smokePool = new SmokePool();
+  const phantoms = new HorizonPhantoms();
 
   // Populate 150 smoke quads across the no-man's-land
   for (let i = 0; i < SMOKE_QUAD_CAP; i++) {
@@ -152,7 +154,7 @@ export async function bootStress(canvas: HTMLCanvasElement): Promise<StressHandl
     decals.stamp(x, z, i % 9 === 0 ? 2.8 : 1.1, i % 9 === 0 ? DECAL_KIND.CRATER : DECAL_KIND.BLOOD);
   }
 
-  gr.scene.add(terrain.mesh, propBatch.mesh, decals.mesh, soldiers.mesh, horses.mesh, gibs.group, bursts.mesh, smokePool.mesh);
+  gr.scene.add(terrain.mesh, propBatch.mesh, decals.mesh, soldiers.mesh, horses.mesh, gibs.group, bursts.mesh, smokePool.mesh, phantoms.mesh);
   gr.registerReupload(() => {
     terrain.reupload();
     soldiers.reupload();
@@ -162,6 +164,7 @@ export async function bootStress(canvas: HTMLCanvasElement): Promise<StressHandl
     decals.reupload();
     propBatch.reupload();
     smokePool.reupload();
+    phantoms.reupload();
   });
 
   gr.camera.position.set(0, 12, 56);

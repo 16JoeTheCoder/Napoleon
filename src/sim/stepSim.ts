@@ -7,10 +7,11 @@ import { Artillery, GoreBudget, applyDamage, hitscan, spreadDeg, volleyCone, typ
 import { EV, EventRing } from "./events";
 import { FormationTree } from "./formationTree";
 import { damageHorse, seatRider, stepHorse, stepMounts, type HorseInput } from "./horseFSM";
-import { MELEE_KIND, ORDER, SLOT, SPECIAL, WEAPON, HINT, HINT_COUNT, ZONE, type Action, type OrderId } from "./types";
+import { MELEE_KIND, ORDER, SLOT, SPECIAL, WEAPON, HINT, ZONE, type Action, type OrderId } from "./types";
 import { hitStopRemaining, startMelee, requestParry, stepMeleeMicro, type MeleeFx } from "./melee";
-import { stepEagleAura, stepMorale, shockMorale, reloadTimeMult } from "./morale";
+import { MoraleContagion, WhisperTracker, stepEagleAura, stepMorale, shockMorale, reloadTimeMult } from "./moraleContagion";
 import { applyLook, cameraShake, damagePlayer, moveOnFoot, makePlayer, syncMount, toggleMount, tryVault, addTrauma, stepPlayerTimers, type PlayerInput, type PlayerState } from "./player";
+import { PlayerPossessor, type RespawnConstraints, type SwoopCameraPose } from "./possessor";
 import { PropWorld } from "./props";
 import { Rng } from "./rng";
 import { SmokeGrid } from "./smokeGrid";
@@ -75,6 +76,9 @@ export class Sim {
   readonly hash = new SpatialHash();
   readonly formations = new FormationTree();
   readonly props = new PropWorld();
+  readonly possessor = new PlayerPossessor();
+  readonly contagion = new MoraleContagion();
+  readonly whispers = new WhisperTracker();
   readonly smoke = new SmokeGrid(0x51ce7e5);
   readonly events = new EventRing(1024);
   readonly artillery = new Artillery();
@@ -84,7 +88,14 @@ export class Sim {
   readonly rng: Rng;
   readonly player: PlayerState;
   readonly drops: Drop[] = [];
-  readonly seenHints = new Uint8Array(HINT_COUNT);
+
+  get seenHints(): Uint8Array {
+    return this.whispers.seen;
+  }
+
+  hasMassenaWatch = false;
+  autoRespawn = true;
+  respawnConstraints: RespawnConstraints = {};
 
   musket: GunState = makeGun(WEAPON.MUSKET);
   pistol: GunState = makeGun(WEAPON.PISTOL);
@@ -266,25 +277,47 @@ export class Sim {
 
     stepEagleAura(this.world, dt, this.B);
     stepMorale(this.world, dt, this.B, this.events);
+    this.detectMarshalFalls();
+    this.contagion.step(dt, this.world, this.player.slot, this.events, this.B);
     this.stepSoldiers(dt);
     this.collectDrops();
     this.stepSplatterFromHits();
     this.stepHints();
 
+    const wasDead = this.player.dead;
     stepPlayerTimers(this.player, this.world, dt, this.player.mount === "MOUNTED" && this.player.horse >= 0 ? this.world.hSpeed[this.player.horse] : 0, this.B);
+    if (!wasDead && this.player.dead) {
+      // Combat damage killed the player inside this tick: pin corpse & emit PLAYER_DEAD
+      this.world.sPinned[this.player.slot] = 1;
+      this.events.push(EV.PLAYER_DEAD, this.player.x, this.player.y, this.player.z);
+    }
+
+    // Zero-allocation PlayerPossessor: 1.8s Smoke-Swoop + 0.8s epitaph + 4s Vengeance Surge
+    if (this.player.dead && !this.possessor.active && this.autoRespawn) {
+      this.possessor.beginRespawn(this.world, this.player, this.playerFaction, this.hf, this.rng, this.inFrustum, this.respawnConstraints);
+    }
+    this.possessor.step(dt, this.world, this.player, this.musket, this.pistol, this.hf, this.inFrustum, this.events, this.B);
+
+    // 4.0s Vengeance Surge: brisk stamina recovery after respawn
+    if (this.possessor.vengeanceActive && !this.player.dead) {
+      this.player.stamina = Math.min(this.B.player.staminaMax, this.player.stamina + this.B.player.staminaRegen * 0.5 * dt);
+    }
+
     if (this.fx.trauma > 0) addTrauma(this.player, this.fx.trauma);
 
-    // keep the avatar welded into the SoA the render layer reads
+    // keep the avatar welded into the SoA the render layer reads (only while alive; dead corpse stays pinned!)
     const s = this.player.slot;
-    this.world.sPosX[s] = this.player.x;
-    this.world.sPosY[s] = this.player.y;
-    this.world.sPosZ[s] = this.player.z;
-    this.world.sYaw[s] = this.player.yaw;
-    if (this.player.mount !== "MOUNTED") {
-      this.world.sVelX[s] = this.player.velX;
-      this.world.sVelZ[s] = this.player.velZ;
+    if (!this.player.dead) {
+      this.world.sPosX[s] = this.player.x;
+      this.world.sPosY[s] = this.player.y;
+      this.world.sPosZ[s] = this.player.z;
+      this.world.sYaw[s] = this.player.yaw;
+      if (this.player.mount !== "MOUNTED") {
+        this.world.sVelX[s] = this.player.velX;
+        this.world.sVelZ[s] = this.player.velZ;
+      }
+      if (this.world.sSpawnGrace[s] > 0) this.world.sSpawnGrace[s] = Math.max(0, this.world.sSpawnGrace[s] - dt);
     }
-    if (this.world.sSpawnGrace[s] > 0) this.world.sSpawnGrace[s] = Math.max(0, this.world.sSpawnGrace[s] - dt);
   }
 
   /** Called by the game after it has drained `events`. */
@@ -376,8 +409,9 @@ export class Sim {
     if (p.wipeT > 0) pauseReload(gun);
     else if (gun.paused) resumeReload(gun);
 
-    tickReload(this.musket, dt, this.events, this.B);
-    tickReload(this.pistol, dt, this.events, this.B);
+    const reloadDt = this.possessor.vengeanceActive ? dt * 1.15 : dt;
+    tickReload(this.musket, reloadDt, this.events, this.B);
+    tickReload(this.pistol, reloadDt, this.events, this.B);
 
     // LMB / RMB
     if (frame.lmbPress || (frame.lmbHeld && p.activeSlot === SLOT.FIREARM && gun.cooldown <= 0 && gun.chambered === 1 && !gun.active)) {
@@ -467,14 +501,21 @@ export class Sim {
         if (this.world.sState[i] === S_ALIVE && this.world.sFaction[i] === this.playerFaction) this.world.sOrder[i] = o;
       }
     }
+    if (this.contagion.rallyActive) {
+      this.contagion.tryRallyClutch(this.world, this.player.x, this.player.z, this.events, this.B);
+    }
     this.events.push(EV.ORDER, o);
     this.events.push(EV.BUGLE, o);
     this.whisper(HINT.ORDERS);
   }
 
-  /** `E`: mount/dismount inside 2.5m, otherwise scavenge a fallen musket (1 round, 0 reserve). */
+  /** `E`: Active Aide-de-Camp rally clutch if open, mount/dismount inside 2.5m, or scavenge a fallen musket. */
   private interact(): void {
     const p = this.player;
+    if (this.contagion.rallyActive) {
+      const rallied = this.contagion.tryRallyClutch(this.world, p.x, p.z, this.events, this.B);
+      if (rallied > 0) return;
+    }
     if (p.mount === "MOUNTED" || p.mount === "ON_FOOT") {
       if (toggleMount(p, this.world, this.events, this.B)) return;
     }
@@ -512,7 +553,12 @@ export class Sim {
       return;
     }
     if (p.activeSlot === SLOT.SPECIAL) {
-      if (this.special === SPECIAL.WHISTLE) this.events.push(EV.BUGLE, 3);
+      if (this.special === SPECIAL.WHISTLE) {
+        this.events.push(EV.BUGLE, 3);
+        if (this.contagion.rallyActive) {
+          this.contagion.tryRallyClutch(this.world, p.x, p.z, this.events, this.B);
+        }
+      }
       return;
     }
     this.fireGunNow();
@@ -643,9 +689,7 @@ export class Sim {
   recoil = 0;
 
   private whisper(h: number): void {
-    if (this.seenHints[h]) return;
-    this.seenHints[h] = 1;
-    this.events.push(EV.WHISPER, h);
+    this.whispers.trigger(h, this.events);
   }
 
   /* ---------------------------------------------------------------- *
@@ -870,6 +914,25 @@ export class Sim {
     }
   }
 
+  /** Detect any friendly Core Marshal killed this tick -> pin corpse & trigger rumor contagion. */
+  private detectMarshalFalls(): void {
+    const ev = this.events;
+    const end = ev.count;
+    const pSide = this.playerFaction === 1 ? 1 : 0;
+    for (let i = 0; i < end; i++) {
+      if (ev.kind[i] !== EV.KILL) continue;
+      const victim = ev.d[i] | 0;
+      if (victim < 0 || victim >= this.world.maxSoldiers) continue;
+      const mIdx = this.world.sMarshal[victim];
+      if (mIdx < 0) continue;
+      this.world.sPinned[victim] = 1;
+      const vSide = this.world.sFaction[victim] === 1 ? 1 : 0;
+      if (vSide === pSide) {
+        this.contagion.triggerMarshalDown(ev.a[i], ev.c[i], mIdx, this.playerFaction, this.hasMassenaWatch, this.events, this.B);
+      }
+    }
+  }
+
   /** Cannon impacts snap-shatter intact breakable props inside the splash radius. */
   private stepPropImpacts(fromEventIdx: number): void {
     if (this.props.count === 0) return;
@@ -912,6 +975,19 @@ export class Sim {
     }
     // [Z]/[X]/[C]: first time the player has three kills to their name
     if (!this.seenHints[HINT.ORDERS] && this.playerKills >= 3) this.whisper(HINT.ORDERS);
+    // [E] Take: standing within 2.5m of a fallen musket or Marshal baton
+    if (!this.seenHints[HINT.TAKE]) {
+      for (let i = 0; i < this.drops.length; i++) {
+        const d = this.drops[i];
+        if (d.taken) continue;
+        const dx = d.x - this.player.x;
+        const dz = d.z - this.player.z;
+        if (dx * dx + dz * dz <= 2.5 * 2.5) {
+          this.whisper(HINT.TAKE);
+          break;
+        }
+      }
+    }
     // [H] Wipe Face: first blood / mud lens splatter
     if (!this.seenHints[HINT.WIPE]) {
       const ev = this.events;
@@ -940,6 +1016,26 @@ export class Sim {
 
   cameraShakeAt(time: number): ReturnType<typeof cameraShake> {
     return cameraShake(this.player, time, this.B);
+  }
+
+  cameraPose(): Readonly<SwoopCameraPose> {
+    return this.possessor.cameraPose(this.world, this.player, this.B);
+  }
+
+  /** Debug / F9: trigger a Marshal fall + "THE MARSHAL IS DEAD!" contagion wave. */
+  triggerMarshalFall(marshalIdx = 0): void {
+    for (let i = 0; i < this.world.sHigh; i++) {
+      if (this.world.sState[i] === S_ALIVE && this.world.sMarshal[i] === marshalIdx) {
+        this.world.sHp[i] = 0;
+        this.world.sState[i] = S_DYING;
+        this.world.sAnim[i] = 4;
+        this.world.sPhase[i] = 0;
+        this.world.sPinned[i] = 1;
+        this.contagion.triggerMarshalDown(this.world.sPosX[i], this.world.sPosZ[i], marshalIdx, this.playerFaction, this.hasMassenaWatch, this.events, this.B);
+        return;
+      }
+    }
+    this.contagion.triggerMarshalDown(this.player.x + 6, this.player.z + 4, marshalIdx, this.playerFaction, this.hasMassenaWatch, this.events, this.B);
   }
 
   /** Direct damage entry point for tests + admin buttons. */

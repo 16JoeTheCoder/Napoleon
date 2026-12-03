@@ -30,7 +30,7 @@ Execute strictly in order. Do not start Slice `N+1` until Slice `N`'s npm gate (
   - **Gate:** `npm run gate:s3` *(runs `npx vitest run`, `npx playwright test tests/webgl_smoke.spec.ts`, `npm run build`)*
   - **Commit:** `feat(slice-3): formation ai gore pools decals breakable props and audio`
 
-- [ ] **Slice 4 — Frontline Respawn (`PlayerPossessor`) & Morale Contagion**
+- [x] **Slice 4 — Frontline Respawn (`PlayerPossessor`) & Morale Contagion**
   - **Goal:** Zero-allocation `PlayerPossessor` (`brainType: "AI" | "PLAYER"`), 3-tier fallback (`Own Squad -> Nearest Brigade -> Rear Reserve`), `1.8s` Smoke-Swoop + `0.8s` epitaph + pre-loaded musket + `2.0s` spawn grace + `4s` Vengeance Surge + pinned Corpse Continuity, `"THE MARSHAL IS DEAD!"` `40m` `-15` rumor contagion + Active Aide-de-Camp hat-rally clutch (`12s` base / `15s` with Massena's Watch), contextual 1-time micro-whispers (`3.5s`, `seenHints[]`), and `dt <= 0.05` auto-pause/key-flush on `visibilitychange` / `pointerlockchange`.
   - **Files:** `src/sim/possessor.ts`, `src/sim/moraleContagion.ts`, `tests/respawn.test.ts`
   - **Gate:** `npm run gate:s4` *(runs `npx vitest run`, `npm run build`)*

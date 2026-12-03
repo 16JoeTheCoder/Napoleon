@@ -79,11 +79,12 @@ export function spawnSkirmish(sim: Sim): void {
     }
   }
 
-  // Eagle bearer radiating the Fallen Eagle aura on the player's left
+  // Eagle bearer + Marshal Lannes (CoreMarshalId 0) on the French front rank
   const eagle = w.allocSoldier();
   if (eagle >= 0) {
     w.sFaction[eagle] = 2;
     w.sEagle[eagle] = 1;
+    w.sMarshal[eagle] = 0; // Jean Lannes
     fm.assignSoldier(w, eagle, frSqL.id, 0);
     w.sPosX[eagle] = -5;
     w.sPosZ[eagle] = -21;
@@ -382,11 +383,12 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
 
     drainEvents(dt);
 
-    // ---- camera: eye + trauma shake, yaw offset by PI so local -Z is world forward
+    // ---- camera: eye + trauma shake (or 1.8s Smoke-Swoop arc when possessing a new soldier)
     const p = sim.player;
-    const shake = sim.cameraShakeAt(sim.time);
-    gr.camera.position.set(p.x + shake.x, p.eyeY + shake.y, p.z + shake.z);
-    gr.camera.rotation.set(p.pitch + shake.pitch, p.yaw + Math.PI + shake.yaw, shake.roll);
+    const pose = sim.cameraPose();
+    const shake = pose.swooping ? { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 } : sim.cameraShakeAt(sim.time);
+    gr.camera.position.set(pose.x + shake.x, pose.y + shake.y, pose.z + shake.z);
+    gr.camera.rotation.set(pose.pitch + shake.pitch, pose.yaw + Math.PI + shake.yaw, shake.roll);
     const fovTarget = sim.spyglassOut ? p.fov * 0.55 : p.fov;
     if (Math.abs(gr.camera.fov - fovTarget) > 0.01) {
       gr.camera.fov = fovTarget;

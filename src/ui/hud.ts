@@ -19,6 +19,8 @@ const SUBTITLE_TEXT: Record<number, string> = {
   2: "Rammed home — 0.55s saved",
   3: "FEU!",
   4: "The Eagle is down!",
+  5: "THE MARSHAL IS DEAD! Rally the line!",
+  6: "Hold! The line holds!",
 };
 
 const WHISPER_MS = 3500;
@@ -107,6 +109,16 @@ export class Hud {
           if (d < 25) this.flashT = Math.max(this.flashT, 0.16 * (1 - d / 25));
           break;
         }
+        case EV.MARSHAL_DOWN: {
+          const t = this.show(this.subtitleEl, SUBTITLE_TEXT[5], 3.2);
+          if (t > 0) this.subtitleT = t;
+          break;
+        }
+        case EV.RALLY: {
+          const t = this.show(this.subtitleEl, SUBTITLE_TEXT[6], 2.2);
+          if (t > 0) this.subtitleT = t;
+          break;
+        }
         default:
           break;
       }
@@ -134,9 +146,18 @@ export class Hud {
       this.whisperT = Math.max(0, this.whisperT - dt);
       if (this.whisperT === 0) this.whisperEl.classList.remove("show");
     }
-    if (this.subtitleT > 0) {
+    if (sim.possessor.epitaphVisible) {
+      this.subtitleEl.textContent = sim.possessor.epitaph;
+      this.subtitleEl.classList.add("show");
+    } else if (sim.contagion.rallyActive) {
+      const rem = Math.ceil(sim.contagion.wave.rallyT);
+      this.subtitleEl.textContent = `THE MARSHAL IS DOWN! Rally [Z/X/C/E] — ${rem}s`;
+      this.subtitleEl.classList.add("show");
+    } else if (this.subtitleT > 0) {
       this.subtitleT = Math.max(0, this.subtitleT - dt);
       if (this.subtitleT === 0) this.subtitleEl.classList.remove("show");
+    } else {
+      this.subtitleEl.classList.remove("show");
     }
     if (this.flashT > 0) {
       this.flashT = Math.max(0, this.flashT - dt);

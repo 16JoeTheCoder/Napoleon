@@ -666,6 +666,7 @@ export class Artillery {
 
     for (let i = 0; i < world.sHigh; i++) {
       if (world.sState[i] !== S_ALIVE) continue;
+      if (world.sSpawnGrace[i] > 0) continue;
       const dx = world.sPosX[i] - ix;
       const dz = world.sPosZ[i] - iz;
       const d = Math.hypot(dx, dz);

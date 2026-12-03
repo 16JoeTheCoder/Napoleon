@@ -68,6 +68,14 @@
 - **Last Commit:** `4bfb165` — `feat(slice-6): 7-battle career marengo desaix save-load sandbox and textbook card`
 - **EXACT NEXT STEP:** Slice 7: src/render/fogGovernor.ts, src/ui/BootWarning.ts, compileAsync pre-warm + 30-frame probe + Horizon Phantom Divisions + context recovery + full Playwright stress gate & Cloudflare Pages verification.
 
+## [2026-12-03 02:37] Slice 07 (v1.0 Release) — Gemini 4 Neon (High)
+- **Status:** COMPLETE
+- **Completed:** 17+ BootWarning pre-warm shield (30-frame tier probe + scale(0.001) InstancedMesh compileAsync() + AudioContext unlock); Smooth Powder-Fog Governor (DPR->1.0 first, 3s <48/>57 FPS hysteresis) + HorizonPhantoms (1 draw call); context recovery + expanded Playwright SwiftShader stress gate; tests/perf.test.ts; Cloudflare Pages dist check.
+- **Checks:** build [PASS] | validate_assets [PASS] | webgl_smoke [PASS (2/2)] | vitest 136 [PASS] | dist [PASS 2723 KiB < 5 MB]
+- **Decisions / Blockers:** Pre-warm dummies instantiate InstancedMesh(geo, mat, 1) for instanced pools so WebGL2 compiles cleanly with gl.getError() === 0. Pure 'tsc --noEmit && vite build' confirmed with dist/_headers present.
+- **Last Commit:** `2fdc117` — `release(slice-7): v1.0 bulletproof webgl2 ship for napoleon.josefyang.com`
+- **EXACT NEXT STEP:** v1.0 READY — deploy dist/ to Cloudflare Pages (napoleon.josefyang.com).
+
 <!-- ENTRY TEMPLATE (Copy for each slice):
 ## [YYYY-MM-DD HH:MM] Slice XX — <Model Name>
 - **Status:** COMPLETE | IN_PROGRESS | BLOCKED

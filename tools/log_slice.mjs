@@ -3,12 +3,12 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 
-const [title, completed, checks, decisions, next] = process.argv.slice(2);
+const [title, completed, checks, decisions, next, model = "Gemini 4 Neon (High)"] = process.argv.slice(2);
 const hash = execSync("git log -n 1 --format=%h").toString().trim();
 const msg = execSync("git log -n 1 --format=%s").toString().trim();
 const ts = new Date().toISOString().slice(0, 16).replace("T", " ");
 const entry = `
-## [${ts}] ${title} — Claude Sonnet 5.5 (High)
+## [${ts}] ${title} — ${model}
 - **Status:** COMPLETE
 - **Completed:** ${completed}
 - **Checks:** ${checks}

@@ -480,6 +480,7 @@ export class AudioEngine {
           break;
         }
         case EV.MARSHAL_DOWN:
+          this.muteMarshal(ev.a[i] | 0);
           this.playBark("marshal_is_down", 0.95);
           break;
         case EV.STINGER:

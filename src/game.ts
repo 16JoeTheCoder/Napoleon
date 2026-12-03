@@ -14,6 +14,12 @@ import { TerrainMesh } from "./render/terrainMesh";
 import { PlayerViewmodel, IDLE_VM, type VmInput } from "./render/playerViewmodel";
 import { Hud } from "./ui/hud";
 import { PauseModal } from "./ui/PauseModal";
+import { PocketWatchUI } from "./ui/PocketWatch";
+import { PostBattleDispatch } from "./ui/PostBattleDispatch";
+import { AdminDrawerF9 } from "./ui/AdminDrawerF9";
+import { PlanningTable3D, type TacticalTack } from "./render/planningTable";
+import { TentDilemmaFSM } from "./sim/dilemmaFSM";
+import { defaultMarshalStatuses } from "./data/marshals";
 import { InputRouter } from "./input/inputContext";
 import { AudioEngine } from "./audio/audioEngine";
 import { BALANCE } from "./data/balance";
@@ -29,6 +35,11 @@ export interface GameHandle {
   router: InputRouter;
   hud: Hud;
   pause: PauseModal;
+  admin: AdminDrawerF9;
+  watch: PocketWatchUI;
+  dispatch: PostBattleDispatch;
+  table: PlanningTable3D;
+  dilemma: TentDilemmaFSM;
   vm: PlayerViewmodel;
   audio: AudioEngine;
   gibs: GibPools;
@@ -192,8 +203,19 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
   const smokePool = new SmokePool();
   const splatter = new ScreenSplatter(document.getElementById("splatter") as HTMLCanvasElement | null);
   const audio = new AudioEngine();
+  const table = new PlanningTable3D();
+  const dilemma = new TentDilemmaFSM();
+  const defaultTacks: TacticalTack[] = [
+    { id: 0, name: "Stone Bridge", worldX: 0, worldZ: 0, owner: "CONTESTED" },
+    { id: 1, name: "North Mill", worldX: -28, worldZ: 34, owner: "ENEMY" },
+    { id: 2, name: "West Orchard", worldX: -36, worldZ: -20, owner: "FRENCH" },
+    { id: 3, name: "Sunken Lane", worldX: 28, worldZ: -16, owner: "FRENCH" },
+    { id: 4, name: "East Battery", worldX: 34, worldZ: 28, owner: "ENEMY" },
+    { id: 5, name: "Church Square", worldX: 0, worldZ: 52, owner: "ENEMY" },
+  ];
+  table.syncFromBattle(sim.hf, defaultTacks, defaultMarshalStatuses(), false);
 
-  gr.scene.add(terrain.mesh, propBatch.mesh, decals.mesh, soldiers.mesh, horses.mesh, gibs.group, bursts.mesh, smokePool.mesh);
+  gr.scene.add(terrain.mesh, propBatch.mesh, decals.mesh, soldiers.mesh, horses.mesh, gibs.group, bursts.mesh, smokePool.mesh, table.root);
 
   const vm = new PlayerViewmodel(assets.palette);
   gr.camera.rotation.order = "YXZ";
@@ -262,6 +284,10 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
     onResume: () => enterCombat(),
     onReturnToTitle: () => {
       pause.close();
+      admin.close();
+      watch.close();
+      dispatch.close();
+      table.setVisible(false);
       started = false;
       router.setContext("MENU");
       if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -271,9 +297,105 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
   });
   pause.setTier("MED");
 
+  const watch = new PocketWatchUI(uiRoot, {
+    onPick: (k) => {
+      dilemma.choose(k, router.context);
+      watch.sync(dilemma);
+    },
+    onLaunch: (res) => {
+      dilemma.stampWaxSeal();
+      table.triggerWaxSeal();
+      sim.applyDilemmaEffect(res.effect);
+      watch.close();
+      table.setVisible(false);
+      enterCombat();
+    },
+  });
+
+  const dispatch = new PostBattleDispatch(uiRoot, {
+    onNextMission: () => {
+      dispatch.close();
+      enterCombat();
+    },
+    onRetry: () => {
+      dispatch.close();
+      enterCombat();
+    },
+    onAcceptDefeat: () => {
+      dispatch.close();
+      enterCombat();
+    },
+    onSealHistory: () => {
+      dispatch.close();
+      router.setContext("MENU");
+      startOverlay.classList.remove("hidden");
+    },
+    onReturnToTitle: () => {
+      dispatch.close();
+      started = false;
+      router.setContext("MENU");
+      startOverlay.classList.remove("hidden");
+    },
+  });
+
+  let preAdminContext: "COMBAT" | "TENT_DILEMMA" | "MENU" = "COMBAT";
+  const admin = new AdminDrawerF9(uiRoot, {
+    onClose: () => toggleAdmin(false),
+    onSpawnCanister: () => sim.spawnCanisterBarrage(4),
+    onTriggerMarshalFall: () => sim.triggerMarshalFall(0),
+    onSkipToPivot: () => {
+      toggleAdmin(false);
+      startDilemma("WAGRAM");
+    },
+  });
+
+  function toggleAdmin(force?: boolean): void {
+    const next = force !== undefined ? force : !admin.isOpen;
+    if (next) {
+      if (router.context === "COMBAT" || router.context === "TENT_DILEMMA" || router.context === "MENU") {
+        preAdminContext = router.context;
+      }
+      pause.close();
+      router.setContext("PAUSED");
+      router.flush();
+      sim.paused = true;
+      admin.open();
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+    } else {
+      admin.close();
+      if (preAdminContext === "COMBAT" && started) {
+        enterCombat();
+      } else {
+        router.setContext(preAdminContext);
+      }
+    }
+  }
+
+  function startDilemma(battleId: "LODI" | "PYRAMIDS" | "AUSTERLITZ" | "JENA" | "WAGRAM" | "LEIPZIG" | "FINALE"): void {
+    if (!dilemma.start(battleId, { hasMassenaWatch: sim.hasMassenaWatch, extendedWatch: BALANCE.input.extendedWatch })) {
+      enterCombat();
+      return;
+    }
+    started = true;
+    startOverlay.classList.add("hidden");
+    pause.close();
+    admin.close();
+    dispatch.close();
+    audio.unlock();
+    router.setContext("TENT_DILEMMA");
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    table.syncFromBattle(sim.hf, defaultTacks, defaultMarshalStatuses(), dilemma.def?.stage === "TABLE");
+    table.setVisible(true);
+    watch.open(dilemma);
+  }
+
   function enterCombat(): void {
     started = true;
     startOverlay.classList.add("hidden");
+    watch.close();
+    table.setVisible(false);
+    admin.close();
+    pause.close();
     audio.unlock();
     audio.setMasterVolume(BALANCE.audio.masterVolume);
     router.setContext("COMBAT");
@@ -282,6 +404,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
 
   function pauseGame(): void {
     if (!started || router.context !== "COMBAT") return;
+    if (admin.isOpen) return;
     router.setContext("PAUSED");
     router.flush();
     sim.paused = true;
@@ -292,7 +415,21 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
     if (document.pointerLockElement === canvas) document.exitPointerLock();
   }
 
-  startOverlay.querySelector(".enter")?.addEventListener("click", () => enterCombat());
+  startOverlay.querySelector(".enter")?.addEventListener("click", () => startDilemma("LODI"));
+
+  canvas.addEventListener("click", (e) => {
+    if (admin.isOpen) {
+      toggleAdmin(false);
+      return;
+    }
+    if (router.context === "TENT_DILEMMA" && table.root.visible) {
+      const rect = canvas.getBoundingClientRect();
+      const ndcX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      const ndcY = -(((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1);
+      const hit = table.pickTack(ndcX, ndcY, gr.camera);
+      if (hit >= 0) table.selectTack(hit);
+    }
+  });
 
   document.addEventListener("pointerlockchange", () => {
     router.flush();
@@ -327,14 +464,17 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
     last = now;
 
     const combat = started && router.context === "COMBAT";
+    const inTent = router.context === "TENT_DILEMMA";
     if (combat) {
       const [dx, dy] = router.consumeMouse();
       lastLookDX = dx;
       lastLookDY = dy;
+      const rfx = sim.relicEffects();
+      const zoomSensScale = sim.spyglassOut ? rfx.spyglassSensScale : 1;
 
       frame.move.lookDX = dx;
       frame.move.lookDY = dy;
-      frame.move.sens = BALANCE.player.mouseSens;
+      frame.move.sens = BALANCE.player.mouseSens * zoomSensScale;
       frame.move.fwd = (router.isHeld("MOVE_FWD") ? 1 : 0) - (router.isHeld("MOVE_BACK") ? 1 : 0);
       frame.move.side = (router.isHeld("MOVE_RIGHT") ? 1 : 0) - (router.isHeld("MOVE_LEFT") ? 1 : 0);
       frame.move.sprint = router.isHeld("SPRINT");
@@ -351,13 +491,18 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
       sim.mapHeld = router.isHeld("MAP");
 
       let wantPause = false;
+      let wantAdmin = false;
       for (let i = 0; i < frame.actionCount; i++) {
         const a = ACTIONS[i];
         if (a === "PAUSE") wantPause = true;
+        else if (a === "ADMIN") wantAdmin = true;
         else if (a === "VAULT") frame.move.vault = true;
       }
 
-      if (wantPause) {
+      if (wantAdmin) {
+        frame.actionCount = 0;
+        toggleAdmin();
+      } else if (wantPause) {
         frame.actionCount = 0;
         pauseGame();
       } else {
@@ -375,24 +520,58 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
           sim.artillery.fire(gx, sim.hf.heightAt(gx, gz) + 1.2, gz, tx, tz, sim.hf, sim.events);
         }
       }
+    } else if (inTent) {
+      sim.paused = true;
+      lastLookDX = 0;
+      lastLookDY = 0;
+      const nAct = router.drain(ACTIONS);
+      for (let i = 0; i < nAct; i++) {
+        const a = ACTIONS[i];
+        if (a === "ADMIN") {
+          toggleAdmin();
+          break;
+        }
+        dilemma.handleAction(a, "TENT_DILEMMA");
+      }
+      dilemma.step(dt);
+      watch.sync(dilemma);
+      table.update(dt, false);
     } else {
       sim.paused = true;
       lastLookDX = 0;
       lastLookDY = 0;
+      const nAct = router.drain(ACTIONS);
+      for (let i = 0; i < nAct; i++) {
+        const a = ACTIONS[i];
+        if (a === "ADMIN") toggleAdmin();
+        else if (a === "PAUSE" && router.context === "PAUSED") {
+          if (admin.isOpen) toggleAdmin(false);
+          else if (pause.isOpen) enterCombat();
+        }
+      }
     }
 
     drainEvents(dt);
 
-    // ---- camera: eye + trauma shake (or 1.8s Smoke-Swoop arc when possessing a new soldier)
+    // ---- camera: 1:400 Planning Table in tent, else eye + trauma shake / Smoke-Swoop
     const p = sim.player;
-    const pose = sim.cameraPose();
-    const shake = pose.swooping ? { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 } : sim.cameraShakeAt(sim.time);
-    gr.camera.position.set(pose.x + shake.x, pose.y + shake.y, pose.z + shake.z);
-    gr.camera.rotation.set(pose.pitch + shake.pitch, pose.yaw + Math.PI + shake.yaw, shake.roll);
-    const fovTarget = sim.spyglassOut ? p.fov * 0.55 : p.fov;
-    if (Math.abs(gr.camera.fov - fovTarget) > 0.01) {
-      gr.camera.fov = fovTarget;
-      gr.camera.updateProjectionMatrix();
+    if (inTent && table.root.visible) {
+      table.placeCamera(gr.camera);
+      if (Math.abs(gr.camera.fov - 52) > 0.01) {
+        gr.camera.fov = 52;
+        gr.camera.updateProjectionMatrix();
+      }
+    } else {
+      const pose = sim.cameraPose();
+      const shake = pose.swooping ? { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 } : sim.cameraShakeAt(sim.time);
+      gr.camera.position.set(pose.x + shake.x, pose.y + shake.y, pose.z + shake.z);
+      gr.camera.rotation.set(pose.pitch + shake.pitch, pose.yaw + Math.PI + shake.yaw, shake.roll);
+      const spyZoom = sim.relicEffects().spyglassZoom;
+      const fovTarget = sim.spyglassOut ? (p.fov * 0.55) / spyZoom : p.fov;
+      if (Math.abs(gr.camera.fov - fovTarget) > 0.01) {
+        gr.camera.fov = fovTarget;
+        gr.camera.updateProjectionMatrix();
+      }
     }
 
     // ---- viewmodel (frozen solid during entity-local hit-stop)
@@ -419,7 +598,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
     vmInput.yawRate = -lastLookDX * 0.06;
     vmInput.pitchRate = -lastLookDY * 0.06;
     vmInput.mounted = p.mount === "MOUNTED";
-    vm.root.visible = !p.dead;
+    vm.root.visible = !p.dead && !inTent;
     vm.update(p.hitStop > 0 ? 0 : dt, vmInput);
 
     // ---- instanced batches read the SoA strictly read-only
@@ -460,6 +639,11 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
     router,
     hud,
     pause,
+    admin,
+    watch,
+    dispatch,
+    table,
+    dilemma,
     vm,
     audio,
     gibs,
@@ -470,6 +654,10 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<GameHandle> 
       router.dispose();
       hud.dispose();
       pause.dispose();
+      admin.dispose();
+      watch.dispose();
+      dispatch.dispose();
+      table.dispose();
       startOverlay.remove();
       terrain.dispose();
       gibs.dispose();

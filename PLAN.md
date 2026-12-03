@@ -36,7 +36,7 @@ Execute strictly in order. Do not start Slice `N+1` until Slice `N`'s npm gate (
   - **Gate:** `npm run gate:s4` *(runs `npx vitest run`, `npm run build`)*
   - **Commit:** `feat(slice-4): zero-alloc respawn possessor morale contagion and micro-whispers`
 
-- [ ] **Slice 5 — 3D Planning Table, Timed 15s Tent Dilemmas, Marshals, Dispatch & `F9` Admin**
+- [x] **Slice 5 — 3D Planning Table, Timed 15s Tent Dilemmas, Marshals, Dispatch & `F9` Admin**
   - **Goal:** Auto-scaled `1:400` 3D Planning Table + 6 brass tack sockets, living Marshal table wrestling, Wax-Seal Launch Stamp, `TentDilemma` 15s ticking brass pocket-watch engine (all 7 dilemmas including Austerlitz & Battle 7 Finale, 3 tactile props/wax slips `1/2/3` strictly under `InputContext = "TENT_DILEMMA"`, Interrupt-as-Roleplay on Run #2+, `Extended Watch 25s` toggle, active `0s` silence penalty), 6 Core Besties + Berthier + Napoleon + 3 Cold Replacements (*Suchet, Soult, Oudinot*), Permanent Audio Subtraction, `BondMemory[]`, `GUARDIAN_ASSIST`, Physical "Take the Baton / Carry Their Relic" ritual (all 5 balanced Relics), Post-Battle Field Dispatch (`PostBattleDispatch.ts`), and collapsible **`F9` Admin/Balance Drawer** (`AdminDrawerF9.ts`).
   - **Files:** `src/sim/dilemmaFSM.ts`, `src/data/marshals.ts`, `src/data/dilemmas.ts`, `src/render/planningTable.ts`, `src/ui/PocketWatch.ts`, `src/ui/PostBattleDispatch.ts`, `src/ui/AdminDrawerF9.ts`
   - **Gate:** `npm run gate:s5` *(runs `npx vitest run`, `npm run build`)*

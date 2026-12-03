@@ -85,11 +85,11 @@ export function startMelee(w: WorldSoA, i: number, kind: MeleeKind, ev: EventRin
  * `60ms` PRE-INPUT buffer and fires the instant they recover — that buffer is what makes a
  * reacted-to windup parryable instead of a coin toss on frame timing.
  */
-export function requestParry(w: WorldSoA, i: number, B: BalanceConfig = BALANCE): void {
+export function requestParry(w: WorldSoA, i: number, B: BalanceConfig = BALANCE, bonusMs = 0): void {
   if (w.sState[i] !== S_ALIVE) return;
   const canAct = w.sHitStop[i] <= 0 && w.sStagger[i] <= 0 && w.sMeleePhase[i] !== MELEE_PHASE.ACTIVE;
   if (canAct) {
-    w.sParry[i] = B.melee.parryWindowMs / 1000;
+    w.sParry[i] = (B.melee.parryWindowMs + bonusMs) / 1000;
     w.sParryBuf[i] = 0;
     // parrying cancels whatever swing was in flight
     w.sMeleePhase[i] = MELEE_PHASE.IDLE;
@@ -168,6 +168,8 @@ export function stepMeleeUnit(
   fx: MeleeFx,
   playerSlot: number,
   B: BalanceConfig = BALANCE,
+  playerParryBonusMs = 0,
+  playerSeverBonusPct = 0,
 ): void {
   // entity-local timers always tick down
   if (w.sParry[i] > 0) w.sParry[i] = Math.max(0, w.sParry[i] - dt);
@@ -202,7 +204,8 @@ export function stepMeleeUnit(
   // able to act again -> a buffered parry press fires immediately (the 60ms pre-input window)
   if (w.sParryBuf[i] > 0) {
     w.sParryBuf[i] = 0;
-    w.sParry[i] = B.melee.parryWindowMs / 1000;
+    const bonus = i === playerSlot ? playerParryBonusMs : 0;
+    w.sParry[i] = (B.melee.parryWindowMs + bonus) / 1000;
     cancelSwing(w, i);
   }
 
@@ -222,7 +225,9 @@ export function stepMeleeUnit(
     }
     case MELEE_PHASE.ACTIVE: {
       w.sMeleeT[i] += dt;
-      if (w.sMeleeHit[i] === 0) resolveStrike(w, i, kind, mounted, ev, rng, budget, fx, playerSlot, B);
+      if (w.sMeleeHit[i] === 0) {
+        resolveStrike(w, i, kind, mounted, ev, rng, budget, fx, playerSlot, B, i === playerSlot ? playerSeverBonusPct : 0);
+      }
       if (w.sMeleeT[i] >= activeFor(kind, B)) {
         w.sMeleePhase[i] = MELEE_PHASE.RECOVERY;
         w.sMeleeT[i] = 0;
@@ -256,6 +261,7 @@ function resolveStrike(
   fx: MeleeFx,
   playerSlot: number,
   B: BalanceConfig,
+  severBonusPct = 0,
 ): void {
   const reach = reachFor(kind, mounted, B);
   const arc = kind === MELEE_KIND.SABRE ? SABRE_ARC : BAYONET_ARC;
@@ -310,7 +316,7 @@ function resolveStrike(
 
   const zone = rng.next() < 0.28 ? ZONE.TORSO : ZONE.LIMB;
   applyDamage(w, rng, ev, budget, target, zone, dmg, hx, hy, hz, i === playerSlot, {
-    severPct,
+    severPct: Math.min(100, severPct + severBonusPct),
     shakoPct: kind === MELEE_KIND.SABRE ? 35 : 12,
     multiSever: 0,
     burstPct: kind === MELEE_KIND.BAYONET ? 100 : 70, // heavy bayonet: 100% arterial burst
@@ -337,6 +343,8 @@ export function stepMeleeMicro(
   fx: MeleeFx,
   playerSlot: number,
   B: BalanceConfig = BALANCE,
+  playerParryBonusMs = 0,
+  playerSeverBonusPct = 0,
 ): void {
   const r = B.melee.microSimRangeM;
   const r2 = r * r;
@@ -354,6 +362,6 @@ export function stepMeleeMicro(
     const dx = w.sPosX[i] - px;
     const dz = w.sPosZ[i] - pz;
     if (dx * dx + dz * dz > r2 && i !== playerSlot) continue;
-    stepMeleeUnit(w, i, dt, ev, rng, budget, fx, playerSlot, B);
+    stepMeleeUnit(w, i, dt, ev, rng, budget, fx, playerSlot, B, playerParryBonusMs, playerSeverBonusPct);
   }
 }

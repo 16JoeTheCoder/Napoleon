@@ -149,6 +149,9 @@ export class Hud {
     if (sim.possessor.epitaphVisible) {
       this.subtitleEl.textContent = sim.possessor.epitaph;
       this.subtitleEl.classList.add("show");
+    } else if (sim.lastRelicLineT > 0 && sim.lastRelicLine) {
+      this.subtitleEl.textContent = sim.lastRelicLine;
+      this.subtitleEl.classList.add("show");
     } else if (sim.contagion.rallyActive) {
       const rem = Math.ceil(sim.contagion.wave.rallyT);
       this.subtitleEl.textContent = `THE MARSHAL IS DOWN! Rally [Z/X/C/E] — ${rem}s`;

@@ -118,7 +118,13 @@ export function stageProgress(g: GunState, B: BalanceConfig = BALANCE): number {
  * Begin (or resume) a reload. Interruptions preserved the last COMPLETED stage, so a
  * resume starts at `g.stage` instead of pouring again. A fresh reload burns one cartridge.
  */
-export function startReload(g: GunState, synced = false, wavering = false, B: BalanceConfig = BALANCE): boolean {
+export function startReload(
+  g: GunState,
+  synced = false,
+  wavering = false,
+  B: BalanceConfig = BALANCE,
+  relicTimeMult = 1,
+): boolean {
   if (g.chambered === 1 || g.active) return false;
   const n = stageCount(g, B);
   if (g.stage >= n) return false;
@@ -127,7 +133,7 @@ export function startReload(g: GunState, synced = false, wavering = false, B: Ba
     g.reserve--;
     g.trimmed = false;
   }
-  g.timeMult = 1;
+  g.timeMult = relicTimeMult;
   if (synced) g.timeMult *= B.reload.volleySyncTimeMult;
   if (wavering) g.timeMult *= B.reload.waveringTimeMult;
   lockScale(g, B);

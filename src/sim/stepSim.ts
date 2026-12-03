@@ -3,6 +3,8 @@
 // Slice 3 layers the 4Hz squad pathing + 15Hz bucketed AI on top of this same step().
 import { BALANCE, type BalanceConfig } from "../data/balance";
 import { SOLDIER_CLIPS } from "../data/animClips";
+import { computeRelicEffects, marshalByIndex, relicForMarshalIndex, type RelicEffects, type RelicId } from "../data/marshals";
+import type { DilemmaEffect } from "../data/dilemmas";
 import { Artillery, GoreBudget, applyDamage, hitscan, spreadDeg, volleyCone, type ShotResult, type VolleySpec } from "./ballistics";
 import { EV, EventRing } from "./events";
 import { FormationTree } from "./formationTree";
@@ -33,6 +35,8 @@ export interface Drop {
   z: number;
   /** 0 = musket, 1 = baton/relic */
   kind: number;
+  /** CoreMarshalId index (0..5) for kind === 1 baton drops, -1 otherwise */
+  marshalIdx: number;
   taken: boolean;
 }
 
@@ -96,6 +100,12 @@ export class Sim {
   hasMassenaWatch = false;
   autoRespawn = true;
   respawnConstraints: RespawnConstraints = {};
+  readonly relics = new Set<RelicId>();
+  lastRelicLine = "";
+  lastRelicLineT = 0;
+  dilemmaReloadMult = 1.0;
+  dilemmaRallyDisabled = false;
+  doubleLoadReady = false;
 
   musket: GunState = makeGun(WEAPON.MUSKET);
   pistol: GunState = makeGun(WEAPON.PISTOL);
@@ -166,7 +176,68 @@ export class Sim {
     resetAmmo(this.musket, this.B);
     resetAmmo(this.pistol, this.B);
     this.hasPistol = opts.officer === true;
-    for (let i = 0; i < DROP_POOL; i++) this.drops.push({ x: 0, y: 0, z: 0, kind: 0, taken: true });
+    for (let i = 0; i < DROP_POOL; i++) this.drops.push({ x: 0, y: 0, z: 0, kind: 0, marshalIdx: -1, taken: true });
+  }
+
+  addRelic(id: RelicId): void {
+    this.relics.add(id);
+    if (id === "MASSENA_WATCH") this.hasMassenaWatch = true;
+  }
+
+  hasRelic(id: RelicId): boolean {
+    return this.relics.has(id);
+  }
+
+  relicEffects(): RelicEffects {
+    return computeRelicEffects(this.relics);
+  }
+
+  /** Spawn a physical fallen Marshal Baton / Relic drop at (x, y, z) for the [E] Take ritual. */
+  spawnBatonDrop(x: number, y: number, z: number, marshalIdx: number): boolean {
+    for (let k = 0; k < this.drops.length; k++) {
+      const d = this.drops[k];
+      if (!d.taken) continue;
+      d.taken = false;
+      d.kind = 1;
+      d.marshalIdx = marshalIdx;
+      d.x = x;
+      d.y = y;
+      d.z = z;
+      return true;
+    }
+    return false;
+  }
+
+  /** Apply a resolved TentDilemma effect to live combat state. */
+  applyDilemmaEffect(fx: DilemmaEffect): void {
+    this.dilemmaReloadMult = fx.reloadMult;
+    this.dilemmaRallyDisabled = fx.disableRallyAura;
+    this.doubleLoadReady = fx.doubleLoadFirstShot;
+    if (fx.ammoMult !== 1) {
+      this.musket.reserve = Math.max(0, Math.round(this.musket.reserve * fx.ammoMult));
+      this.pistol.reserve = Math.max(0, Math.round(this.pistol.reserve * fx.ammoMult));
+    }
+    if (fx.moraleDelta !== 0) {
+      for (let i = 0; i < this.world.sHigh; i++) {
+        if (this.world.sState[i] === S_ALIVE && this.world.sFaction[i] === this.playerFaction) {
+          this.world.sMorale[i] = Math.max(0, Math.min(140, this.world.sMorale[i] + fx.moraleDelta));
+        }
+      }
+    }
+    if (fx.spawnCasualties > 0) {
+      let killed = 0;
+      for (let i = 0; i < this.world.sHigh && killed < fx.spawnCasualties; i++) {
+        if (i === this.player.slot || this.world.sState[i] !== S_ALIVE || this.world.sFaction[i] !== this.playerFaction) continue;
+        this.world.sHp[i] = 0;
+        this.world.sState[i] = S_DYING;
+        this.world.sAnim[i] = 4;
+        this.world.sPhase[i] = 0;
+        killed++;
+      }
+    }
+    if (fx.artillerySalvos > 0) {
+      this.spawnCanisterBarrage(fx.artillerySalvos);
+    }
   }
 
   get playerSlot(): number {
@@ -256,13 +327,28 @@ export class Sim {
     }
 
     // 60Hz <8m melee micro-sim (fixed substep keeps the 200ms Snap-Parry frame-accurate)
+    const rfx = this.relicEffects();
     this.meleeAcc += dt;
     let guard = 0;
     while (this.meleeAcc >= MICRO_DT && guard < MAX_MICRO_SUBSTEPS) {
       this.meleeAcc -= MICRO_DT;
       guard++;
-      stepMeleeMicro(this.world, MICRO_DT, this.player.x, this.player.z, this.events, this.rng, this.budget, this.fx, this.player.slot, this.B);
+      stepMeleeMicro(
+        this.world,
+        MICRO_DT,
+        this.player.x,
+        this.player.z,
+        this.events,
+        this.rng,
+        this.budget,
+        this.fx,
+        this.player.slot,
+        this.B,
+        rfx.parryWindowBonusMs,
+        rfx.severBonusPct,
+      );
     }
+    if (this.lastRelicLineT > 0) this.lastRelicLineT = Math.max(0, this.lastRelicLineT - dt);
     if (this.meleeAcc > MICRO_DT * MAX_MICRO_SUBSTEPS) this.meleeAcc = 0;
 
     // mirror the avatar's entity-local hit-stop so the viewmodel + camera freeze with it
@@ -443,7 +529,8 @@ export class Sim {
           if (tryActiveRam(gun, this.events, this.B)) this.events.push(EV.SUBTITLE, 2);
         } else {
           const wavering = reloadTimeMult(w.sMorale[p.slot], this.B) > 1;
-          if (startReload(gun, this.sync.synced, wavering, this.B)) {
+          const rMult = this.relicEffects().reloadTimeMult * this.dilemmaReloadMult;
+          if (startReload(gun, this.sync.synced, wavering, this.B, rMult)) {
             p.activeSlot = SLOT.FIREARM;
             this.events.push(EV.RELOAD_STAGE, gun.stage, 0);
           } else if (gun.chambered === 0 && gun.reserve === 0) {
@@ -501,7 +588,7 @@ export class Sim {
         if (this.world.sState[i] === S_ALIVE && this.world.sFaction[i] === this.playerFaction) this.world.sOrder[i] = o;
       }
     }
-    if (this.contagion.rallyActive) {
+    if (this.contagion.rallyActive && !this.dilemmaRallyDisabled) {
       this.contagion.tryRallyClutch(this.world, this.player.x, this.player.z, this.events, this.B);
     }
     this.events.push(EV.ORDER, o);
@@ -512,7 +599,7 @@ export class Sim {
   /** `E`: Active Aide-de-Camp rally clutch if open, mount/dismount inside 2.5m, or scavenge a fallen musket. */
   private interact(): void {
     const p = this.player;
-    if (this.contagion.rallyActive) {
+    if (this.contagion.rallyActive && !this.dilemmaRallyDisabled) {
       const rallied = this.contagion.tryRallyClutch(this.world, p.x, p.z, this.events, this.B);
       if (rallied > 0) return;
     }
@@ -535,12 +622,25 @@ export class Sim {
     if (best >= 0) {
       const d = this.drops[best];
       d.taken = true;
-      scavengeMusket(this.musket);
-      this.firearmIsPistol = false;
-      p.activeSlot = SLOT.FIREARM;
-      this.events.push(EV.SCAVENGE, d.x, d.y, d.z, d.kind);
-      this.events.push(EV.PICKUP, d.kind);
-      this.whisper(HINT.TAKE);
+      if (d.kind === 1) {
+        // Physical "Take the Baton / Carry Their Relic" ritual
+        const relic = relicForMarshalIndex(d.marshalIdx);
+        const def = marshalByIndex(d.marshalIdx);
+        if (relic) this.addRelic(relic);
+        if (def) {
+          this.lastRelicLine = `${def.name}: "${def.finalLine}"`;
+          this.lastRelicLineT = 4.5;
+        }
+        this.events.push(EV.PICKUP, 1, d.marshalIdx);
+        this.whisper(HINT.TAKE);
+      } else {
+        scavengeMusket(this.musket);
+        this.firearmIsPistol = false;
+        p.activeSlot = SLOT.FIREARM;
+        this.events.push(EV.SCAVENGE, d.x, d.y, d.z, d.kind);
+        this.events.push(EV.PICKUP, d.kind);
+        this.whisper(HINT.TAKE);
+      }
     }
   }
 
@@ -568,8 +668,8 @@ export class Sim {
     const p = this.player;
     if (p.dead) return;
     if (p.activeSlot === SLOT.MELEE) {
-      // RMB on the melee slot is the 200ms Snap-Parry (+60ms pre-input buffer)
-      requestParry(this.world, p.slot, this.B);
+      // RMB on the melee slot is the 200ms Snap-Parry (+60ms pre-input buffer, +15ms with Lannes's Sabre)
+      requestParry(this.world, p.slot, this.B, this.relicEffects().parryWindowBonusMs);
       return;
     }
     void frame;
@@ -588,13 +688,15 @@ export class Sim {
     const mounted = p.mount === "MOUNTED";
     const galloping = mounted && p.horse >= 0 && this.world.hSpeed[p.horse] > this.B.melee.unhorseSpeedMps;
     const synced = this.sync.synced;
-    const deg = spreadDeg({
+    const rfx = this.relicEffects();
+    let deg = spreadDeg({
       weapon: gun.id,
       ads: this.adsHeld,
       synced: synced && !pistol,
       galloping,
       moving: p.speed > 0.6,
     });
+    if (pistol && galloping) deg *= rfx.gallopPistolSpreadMult;
 
     const cp = Math.cos(p.pitch);
     let dx = Math.sin(p.yaw) * cp;
@@ -620,6 +722,8 @@ export class Sim {
     const my = muzzleY + dy * 0.45;
     const mz = p.z + dz * 0.45;
 
+    const doubleMult = !pistol && this.doubleLoadReady ? 1.5 : 1.0;
+    if (!pistol && this.doubleLoadReady) this.doubleLoadReady = false;
     const res = hitscan(
       this.world,
       this.hf,
@@ -631,9 +735,9 @@ export class Sim {
         dx,
         dy,
         dz,
-        torsoDmg: pistol ? W.pistolDamageTorso : W.musketDamageTorso,
-        headDmg: pistol ? W.pistolDamageHead : W.musketDamageHead,
-        limbDmg: pistol ? W.pistolDamageTorso * 0.6 : W.musketDamageLimb,
+        torsoDmg: (pistol ? W.pistolDamageTorso : W.musketDamageTorso) * doubleMult,
+        headDmg: (pistol ? W.pistolDamageHead : W.musketDamageHead) * doubleMult,
+        limbDmg: (pistol ? W.pistolDamageTorso * 0.6 : W.musketDamageLimb) * doubleMult,
         crispM: pistol ? W.pistolCrispM : W.musketRangeCrispM,
         maxM: pistol ? W.pistolMaxM : W.musketRangeMaxM,
         minDmg: pistol ? 40 : W.musketMinDamage,
@@ -679,7 +783,8 @@ export class Sim {
     // auto-start the next reload so a spent musket is never a soft lock
     if (gun.chambered === 0 && gun.reserve > 0) {
       const wavering = reloadTimeMult(this.world.sMorale[p.slot], this.B) > 1;
-      startReload(gun, synced, wavering, this.B);
+      const rMult = this.relicEffects().reloadTimeMult * this.dilemmaReloadMult;
+      startReload(gun, synced, wavering, this.B, rMult);
     }
   }
 
@@ -928,6 +1033,7 @@ export class Sim {
       this.world.sPinned[victim] = 1;
       const vSide = this.world.sFaction[victim] === 1 ? 1 : 0;
       if (vSide === pSide) {
+        this.spawnBatonDrop(ev.a[i], ev.b[i], ev.c[i], mIdx);
         this.contagion.triggerMarshalDown(ev.a[i], ev.c[i], mIdx, this.playerFaction, this.hasMassenaWatch, this.events, this.B);
       }
     }
@@ -1031,10 +1137,12 @@ export class Sim {
         this.world.sAnim[i] = 4;
         this.world.sPhase[i] = 0;
         this.world.sPinned[i] = 1;
+        this.spawnBatonDrop(this.world.sPosX[i], this.world.sPosY[i], this.world.sPosZ[i], marshalIdx);
         this.contagion.triggerMarshalDown(this.world.sPosX[i], this.world.sPosZ[i], marshalIdx, this.playerFaction, this.hasMassenaWatch, this.events, this.B);
         return;
       }
     }
+    this.spawnBatonDrop(this.player.x + 2, this.player.y, this.player.z + 1.5, marshalIdx);
     this.contagion.triggerMarshalDown(this.player.x + 6, this.player.z + 4, marshalIdx, this.playerFaction, this.hasMassenaWatch, this.events, this.B);
   }
 

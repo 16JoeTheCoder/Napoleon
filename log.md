@@ -36,6 +36,14 @@
 - **Last Commit:** `8a10862` — `feat(slice-2): frontline fps weapons 60hz melee horse smoke grid and pause modal`
 - **EXACT NEXT STEP:** Slice 3: src/sim/spatialHash.ts + formationTree.ts + 4Hz/15Hz AI tiers in stepSim, render/gibPools.ts + decalTerrain.ts + screenSplatter.ts, audio/audioEngine.ts + voiceBank.ts, tests/sim.test.ts, expand webgl_smoke to the 550/40/150/50 stress frame.
 
+## [2026-12-03 00:10] Slice 03 — Claude Sonnet 5.5 (High)
+- **Status:** COMPLETE
+- **Completed:** 4m 64x64 SpatialHash; Wing->Div->Squad FormationTree (4Hz pathing, 15Hz 4-bucket AI, 6.5s/0.25s rayless volleys); 6 GibPools (awake prefix + markRange) + 256 BloodBursts; 1024 3x3 RG8 heightmap decals + 2-state Snap-Shatter merged props + 150 smoke quads; ScreenSplatter (35% safe-ring + 0.35s H wipe); 16-voice AudioEngine (4 Player + 12 World + 40% cannon duck) + VoiceBank; tests/sim.test.ts + 550/40/150/50 stress webgl_smoke.
+- **Checks:** build [PASS] | validate_assets [n/a] | webgl_smoke [PASS] | vitest 107 [PASS]
+- **Decisions / Blockers:** GibPoolSim checks ground-rest before gravity so 20fps ticks settle cleanly without micro-bounce; BreakablePropsBatch merges INTACT+RUINED into 1 draw call driven by uState[128].
+- **Last Commit:** `df49102` — `feat(slice-3): formation ai gore pools decals breakable props and audio`
+- **EXACT NEXT STEP:** Slice 4: src/sim/possessor.ts, src/sim/moraleContagion.ts, tests/respawn.test.ts, wire respawn & morale contagion into stepSim/game/hud.
+
 <!-- ENTRY TEMPLATE (Copy for each slice):
 ## [YYYY-MM-DD HH:MM] Slice XX — <Model Name>
 - **Status:** COMPLETE | IN_PROGRESS | BLOCKED

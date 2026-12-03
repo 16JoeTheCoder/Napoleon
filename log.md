@@ -44,6 +44,14 @@
 - **Last Commit:** `df49102` — `feat(slice-3): formation ai gore pools decals breakable props and audio`
 - **EXACT NEXT STEP:** Slice 4: src/sim/possessor.ts, src/sim/moraleContagion.ts, tests/respawn.test.ts, wire respawn & morale contagion into stepSim/game/hud.
 
+## [2026-12-03 00:15] Slice 04 — Claude Sonnet 5.5 (High)
+- **Status:** COMPLETE
+- **Completed:** Zero-alloc PlayerPossessor (sBrain AI/PLAYER flip, 3-tier Own Squad -> Nearest Brigade -> Rear Reserve fallback, 1.8s Smoke-Swoop + 0.8s epitaph, pre-loaded musket, 2.0s spawn grace incl. artillery, 4.0s Vengeance Surge, pinned Corpse Continuity); MoraleContagion (40m 18m/s -15 rumor wave, 12s/15s Massena Watch hat-rally +20 restore, GUARDIAN_ASSIST <30% HP/35m/+25% sprint); WhisperTracker (3.5s seenHints[]); visibility/pointerlock key flush + dt<=0.05; tests/respawn.test.ts.
+- **Checks:** build [PASS] | validate_assets [n/a] | webgl_smoke [PASS (s3)] | vitest 117 [PASS]
+- **Decisions / Blockers:** Artillery.impact now honors sSpawnGrace>0 so 2.0s respawn grace protects against shells while direct hurtPlayer() remains immediate for admin/tests; PlayerPossessor supports Marengo maxHopRadiusM constraints.
+- **Last Commit:** `b3215e9` — `feat(slice-4): zero-alloc respawn possessor morale contagion and micro-whispers`
+- **EXACT NEXT STEP:** Slice 5: src/data/marshals.ts, src/data/dilemmas.ts, src/sim/dilemmaFSM.ts, src/render/planningTable.ts, src/ui/PocketWatch.ts, src/ui/PostBattleDispatch.ts, src/ui/AdminDrawerF9.ts.
+
 <!-- ENTRY TEMPLATE (Copy for each slice):
 ## [YYYY-MM-DD HH:MM] Slice XX — <Model Name>
 - **Status:** COMPLETE | IN_PROGRESS | BLOCKED

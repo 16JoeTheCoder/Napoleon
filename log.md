@@ -60,6 +60,14 @@
 - **Last Commit:** `f699c2d` — `feat(slice-5): 3d planning table timed dilemmas marshals dispatch and f9 admin`
 - **EXACT NEXT STEP:** Slice 6: src/data/battles.ts, src/sim/campaignState.ts, src/ui/MainMenu.ts, src/ui/SkirmishModal.ts, src/ui/TextbookCard.ts, tests/campaign.test.ts.
 
+## [2026-12-03 02:33] Slice 06 — Gemini 4 Neon (High)
+- **Status:** COMPLETE
+- **Completed:** 7-battle + Marengo spine & 3 Finale variants (src/data/battles.ts); CampaignState Fate Ledger, Win/Lose evaluator, B5/B6 Accept Defeat, B7 Seal History, 1809 Pivot, Sandbox persistWrites=false guard & napoleon_fps_save_v1 (src/sim/campaignState.ts); MainMenu (with 2-step Burn confirmation), SkirmishModal, TextbookCard PNG generator; Paper Map HUD & 60ms History Breaks shockwave; tests/campaign.test.ts.
+- **Checks:** build [PASS] | validate_assets [n/a] | vitest 134 [PASS]
+- **Decisions / Blockers:** Injected StorageLike into campaignState.ts so src/sim/ has zero localStorage references; Finale routing follows SCHISM -> DOVER -> WATERLOO deterministically.
+- **Last Commit:** `4bfb165` — `feat(slice-6): 7-battle career marengo desaix save-load sandbox and textbook card`
+- **EXACT NEXT STEP:** Slice 7: src/render/fogGovernor.ts, src/ui/BootWarning.ts, compileAsync pre-warm + 30-frame probe + Horizon Phantom Divisions + context recovery + full Playwright stress gate & Cloudflare Pages verification.
+
 <!-- ENTRY TEMPLATE (Copy for each slice):
 ## [YYYY-MM-DD HH:MM] Slice XX — <Model Name>
 - **Status:** COMPLETE | IN_PROGRESS | BLOCKED

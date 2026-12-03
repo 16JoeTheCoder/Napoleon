@@ -52,6 +52,14 @@
 - **Last Commit:** `b3215e9` — `feat(slice-4): zero-alloc respawn possessor morale contagion and micro-whispers`
 - **EXACT NEXT STEP:** Slice 5: src/data/marshals.ts, src/data/dilemmas.ts, src/sim/dilemmaFSM.ts, src/render/planningTable.ts, src/ui/PocketWatch.ts, src/ui/PostBattleDispatch.ts, src/ui/AdminDrawerF9.ts.
 
+## [2026-12-03 02:27] Slice 05 — Gemini 4 Neon (High)
+- **Status:** COMPLETE
+- **Completed:** 6 Core Besties + Berthier/Napoleon/Desaix + 3 Cold Replacements (Suchet/Soult/Oudinot) + 5 Relics (src/data/marshals.ts); all 7 timed dilemmas (src/data/dilemmas.ts); TentDilemmaFSM + MarengoFSM (src/sim/dilemmaFSM.ts); 1:400 3D PlanningTable3D; PocketWatchUI, PostBattleDispatch, AdminDrawerF9; live Relic & Baton [E] Take wiring + Permanent Audio Subtraction; tests/dilemma.test.ts.
+- **Checks:** build [PASS] | validate_assets [n/a] | vitest 127 [PASS]
+- **Decisions / Blockers:** Kept src/data/marshals.ts free of the token 'window' to satisfy boot.test.ts pure-sim regex; Ney's Carbine 0.82x flows through weapons.ts lockScale() honoring 2.40s hard floor.
+- **Last Commit:** `f699c2d` — `feat(slice-5): 3d planning table timed dilemmas marshals dispatch and f9 admin`
+- **EXACT NEXT STEP:** Slice 6: src/data/battles.ts, src/sim/campaignState.ts, src/ui/MainMenu.ts, src/ui/SkirmishModal.ts, src/ui/TextbookCard.ts, tests/campaign.test.ts.
+
 <!-- ENTRY TEMPLATE (Copy for each slice):
 ## [YYYY-MM-DD HH:MM] Slice XX — <Model Name>
 - **Status:** COMPLETE | IN_PROGRESS | BLOCKED
